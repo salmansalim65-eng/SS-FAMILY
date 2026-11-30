@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calendarWrite } from "@/lib/google";
-import { TIME_ZONE } from "@/lib/time";
+import { requestZone } from "@/lib/request-zone";
 
 // A task's time and reminder live in dashboard_task_times (Google Tasks keeps
 // dates only). A reminder is also a short event in the owner's primary Google
@@ -32,12 +32,12 @@ function shift(date: string, time: string, minutes: number) {
   return t.toISOString().slice(0, 19);
 }
 
-function eventBody(taskId: string, s: { title: string; due: string; time: string; remind: number }) {
+function eventBody(taskId: string, s: { title: string; due: string; time: string; remind: number }, timeZone: string) {
   return {
     summary: `⏰ ${s.title}`,
     description: "Task reminder from SS Dashboard.",
-    start: { dateTime: `${s.due}T${s.time}:00`, timeZone: TIME_ZONE },
-    end: { dateTime: shift(s.due, s.time, LENGTH_MIN), timeZone: TIME_ZONE },
+    start: { dateTime: `${s.due}T${s.time}:00`, timeZone },
+    end: { dateTime: shift(s.due, s.time, LENGTH_MIN), timeZone },
     transparency: "transparent",
     reminders: { useDefault: false, overrides: [{ method: "popup", minutes: s.remind }] },
     extendedProperties: { private: { ssDashboardTask: taskId } },
@@ -47,7 +47,8 @@ function eventBody(taskId: string, s: { title: string; due: string; time: string
 /** Creates, moves or removes the reminder event; returns the event id to keep. */
 async function syncEvent(db: SupabaseClient, taskId: string, eventId: string | null, s: TaskSchedule): Promise<string | null> {
   if (s.due && s.time && s.remind !== null) {
-    const body = eventBody(taskId, { title: s.title, due: s.due, time: s.time, remind: s.remind });
+    // The task's time is the viewer's wall clock (the zone chosen with the header clock).
+    const body = eventBody(taskId, { title: s.title, due: s.due, time: s.time, remind: s.remind }, await requestZone());
     if (eventId) {
       const updated = await calendarWrite<{ id: string }>(db, "PATCH", `${EVENTS}/${encodeURIComponent(eventId)}`, body);
       if (updated) return eventId;

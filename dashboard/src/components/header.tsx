@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { signOut } from "@/app/login/actions";
-import { TIME_ZONE } from "@/lib/time";
+import { TZ_CHOICES, zoneLabel } from "@/lib/time";
+import { setZonePreference, useZone, zonePreference } from "@/lib/user-zone";
 import { useRouter } from "next/navigation";
 import { requestDashboardRefresh } from "@/lib/refresh-event";
 import { SidebarToggle } from "./app-sidebar";
@@ -11,38 +12,22 @@ import { InboxBell } from "./inbox";
 import { SplitScreens, type Screen } from "./split-screens";
 import { ThemeToggle } from "./theme-toggle";
 
-const dateFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TIME_ZONE,
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-const timeFmt = new Intl.DateTimeFormat("en-US", {
-  timeZone: TIME_ZONE,
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-});
-
-const shortDateFmt = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TIME_ZONE,
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-});
-const shortTimeFmt = new Intl.DateTimeFormat("en-US", {
-  timeZone: TIME_ZONE,
-  hour: "numeric",
-  minute: "2-digit",
-});
+/** The clock's formats in a zone. */
+function clockFormats(tz: string) {
+  return {
+    date: new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    time: new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", second: "2-digit" }),
+    shortDate: new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }),
+    shortTime: new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }),
+  };
+}
 
 const roundBtn =
   "flex size-9 items-center justify-center rounded-full border border-line bg-surface text-base hover:bg-surface-2";
 
 /**
  * A thin coloured strip across the top: the sidebar's ☰ switch and the
- * title, the Karachi date and clock, and the refresh / theme / settings /
+ * title, the date and clock (in the chosen time zone), and the refresh / theme / settings /
  * sign-out buttons.
  */
 const STRIP_KEY = "dashboard.stripTheme";
@@ -70,6 +55,12 @@ export function Header({
   children?: React.ReactNode;
 }) {
   const [now, setNow] = useState<Date | null>(null);
+  // The clock (and the calendar and tasks) follow the zone chosen here: Auto = this device's.
+  const zone = useZone();
+  const fmt = useMemo(() => clockFormats(zone), [zone]);
+  const [zoneMenu, setZoneMenu] = useState(false);
+  const [pref, setPref] = useState("auto");
+  useEffect(() => setPref(zonePreference()), [zone]);
   useEffect(() => {
     setNow(new Date());
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -146,19 +137,48 @@ export function Header({
         <p className="shrink-0 truncate text-xs text-white/85 sm:text-sm" suppressHydrationWarning>
           {now ? (
             <>
-              <span className="hidden md:inline">{dateFmt.format(now)}</span>
-              <span className="hidden sm:inline md:hidden">{shortDateFmt.format(now)}</span>
+              <span className="hidden md:inline">{fmt.date.format(now)}</span>
+              <span className="hidden sm:inline md:hidden">{fmt.shortDate.format(now)}</span>
               <span className="mx-1.5 hidden text-white/50 sm:inline">·</span>
               <span className="font-semibold tabular-nums text-white">
-                <span className="hidden md:inline">{timeFmt.format(now)}</span>
-                <span className="md:hidden">{shortTimeFmt.format(now)}</span>
+                <span className="hidden md:inline">{fmt.time.format(now)}</span>
+                <span className="md:hidden">{fmt.shortTime.format(now)}</span>
               </span>
-              <span className="ml-1 hidden text-[10px] text-white/70 sm:inline">PKT</span>
+              <button
+                type="button"
+                onClick={() => setZoneMenu((v) => !v)}
+                title="Time zone — click to change"
+                className="ml-1 hidden rounded px-1 text-[10px] text-white/80 underline decoration-dotted underline-offset-2 sm:inline !border-0 !bg-transparent hover:!bg-white/20"
+              >
+                {zoneLabel(zone)}
+              </button>
             </>
           ) : (
             "\u00a0"
           )}
         </p>
+        {zoneMenu && (
+          <div className="absolute right-2 top-full z-50 mt-1 w-72 rounded-xl border border-line bg-surface p-2 text-sm text-fg shadow-xl [&_button]:!border-0 [&_button]:!bg-transparent [&_button]:!text-fg [&_button:hover]:!bg-surface-2">
+            <p className="px-2 pb-1 text-xs text-muted">Time zone for the clock, calendar and tasks (this browser)</p>
+            {TZ_CHOICES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setZonePreference(c.id);
+                  setPref(c.id);
+                  setZoneMenu(false);
+                  requestDashboardRefresh();
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left"
+              >
+                <span>{c.label}</span>
+                {pref === c.id && <span aria-hidden>✓</span>}
+              </button>
+            ))}
+            <p className="px-2 pt-1 text-[11px] text-muted">Now showing: {zone}</p>
+          </div>
+        )}
         <span aria-hidden className="hidden h-6 w-px bg-white/30 sm:block" />
         <button
           type="button"

@@ -55,7 +55,7 @@ function size(n: number | null) {
   if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
   return `${(n / 1024 ** 3).toFixed(1)} GB`;
 }
-const dateFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "2-digit" });
+const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "2-digit" });
 const date = (s: string | null) => (s ? dateFmt.format(new Date(s)) : null);
 
 export function FilesNotes() {

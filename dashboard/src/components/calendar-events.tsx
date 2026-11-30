@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { addCalendarEvent } from "@/app/calendar/actions";
-import { addDays, karachiToday, type Ymd } from "@/lib/time";
+import { addDays, zoneToday, type Ymd } from "@/lib/time";
+import { currentZone, useZone } from "@/lib/user-zone";
 import type { CalendarEvent } from "@/lib/types";
 import { onDashboardRefresh } from "@/lib/refresh-event";
 
@@ -36,7 +37,7 @@ function rangeLabel(from: Ymd, to: Ymd) {
   return from.y === to.y ? `${monthShortFmt.format(utc(from))} – ${end}` : `${monthShortFmt.format(utc(from))} ${from.y} – ${end}`;
 }
 
-// Events come back in Asia/Karachi wall-clock time, so the strings can be
+// Events come back as wall-clock times in the chosen zone (useZone), so the strings can be
 // read directly: the first 10 characters are the date, 11–16 the time.
 const datePart = (s: string) => s.slice(0, 10);
 const minutesOf = (s: string) => Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
@@ -98,13 +99,14 @@ export function CalendarEvents({
   onClose?: () => void;
 }) {
   const now = useNow();
-  const today = karachiToday(now);
+  const zone = useZone(); // events come back as wall-clock times in this zone
+  const today = zoneToday(zone, now);
   const todayKey = ymdKey(today);
 
   const [chosenView, setView] = useState<View>(initialView ?? "week");
   const view: View = slim ? "schedule" : chosenView;
   const [expanded, setExpanded] = useState(false);
-  const [anchor, setAnchor] = useState<Ymd>(() => weekStart(karachiToday()));
+  const [anchor, setAnchor] = useState<Ymd>(() => weekStart(zoneToday(currentZone())));
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -140,7 +142,7 @@ export function CalendarEvents({
     const requested = key;
     setLoading(true);
     try {
-      const res = await fetch(`/api/calendar?from=${requested.replace("/", "&days=")}`, { cache: "no-store" });
+      const res = await fetch(`/api/calendar?from=${requested.replace("/", "&days=")}&tz=${encodeURIComponent(zone)}`, { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       if (latest.current !== requested) return;
@@ -152,7 +154,7 @@ export function CalendarEvents({
     } finally {
       if (latest.current === requested) setLoading(false);
     }
-  }, [key]);
+  }, [key, zone]);
 
   useEffect(() => {
     load();
@@ -212,7 +214,7 @@ export function CalendarEvents({
           <button
             type="button"
             onClick={() => {
-              const hour = Math.min(Math.floor(minutesNow(now) / 60) + 1, 23);
+              const hour = Math.min(Math.floor(minutesNow(now, zone) / 60) + 1, 23);
               setDraft({ date: todayKey, start: `${pad(hour)}:00` });
             }}
             aria-label="New event"
@@ -268,6 +270,7 @@ export function CalendarEvents({
         <div className={`${stale ? "opacity-50" : ""} transition-opacity ${slim ? "flex min-h-0 flex-1 flex-col" : ""}`}>
           {view === "week" ? (
             <WeekView
+              zone={zone}
               start={anchor}
               events={events}
               todayKey={todayKey}
@@ -309,8 +312,8 @@ export function CalendarEvents({
   );
 }
 
-function minutesNow(now: Date) {
-  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+function minutesNow(now: Date, zone: string) {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .format(now)
     .split(":")
     .map(Number);
@@ -510,19 +513,21 @@ function WeekView({
   events,
   todayKey,
   now,
+  zone,
   onPick,
 }: {
   start: Ymd;
   events: CalendarEvent[];
   todayKey: string;
   now: Date;
+  zone: string;
   onPick: (date: string, minutes: number) => void;
 }) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start]);
   const keys = days.map(ymdKey);
   const allDay = keys.map((k) => events.filter((e) => e.allDay && onDay(e, k)));
   const hasAllDay = allDay.some((list) => list.length > 0);
-  const nowMinutes = minutesNow(now);
+  const nowMinutes = minutesNow(now, zone);
 
   // Start scrolled to the morning (or an hour before now, if that's later).
   const scroller = useRef<HTMLDivElement>(null);
