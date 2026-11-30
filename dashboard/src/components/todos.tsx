@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { addTodoSubtask, addTodoTask, createTodoList, deleteTodoList, deleteTodoTask, moveTodoTask, setTodoListOrder, setTodoTaskPriority, setTodoListColor, setTodoTaskColor, setTodoTaskDone, updateTodoTask } from "@/app/todo/actions";
 import { toRomanUrdu } from "@/lib/roman-urdu";
-import { karachiToday, addDays } from "@/lib/time";
+import { addDays, zoneInstant, zoneToday } from "@/lib/time";
+import { currentZone } from "@/lib/user-zone";
 import type { ListColor, NoteColor, TaskPriority, TodoList, TodoTask } from "@/lib/types";
 import { savedDictationLang, useDictation, type DictationLang } from "./dictation";
 import { onDashboardRefresh } from "@/lib/refresh-event";
@@ -32,8 +33,9 @@ type State =
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = ({ y, m, d }: { y: number; m: number; d: number }) => `${y}-${pad(m)}-${pad(d)}`;
-const hmFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const nowHm = () => hmFmt.format(new Date());
+// Times and "today" in the zone chosen with the header clock.
+const nowHm = () => new Intl.DateTimeFormat("en-GB", { timeZone: currentZone(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+const localToday = () => zoneToday(currentZone());
 const dueFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 
 // Soft heading strips for lists; each list can pick its own (🎨), else they go in order.
@@ -134,7 +136,7 @@ function useTaskNotifications(tasks: TodoTask[], isDone: (t: TodoTask) => boolea
       for (const t of latest.current.tasks) {
         if (!t.due || !t.time || t.remind === null || t.remind === undefined || latest.current.isDone(t)) continue;
         // Karachi is UTC+5 all year.
-        const dueAt = Date.parse(`${t.due}T${t.time}:00+05:00`);
+        const dueAt = zoneInstant(t.due, t.time, currentZone());
         const ringAt = dueAt - t.remind * 60_000;
         const key = `${t.id}@${t.due}T${t.time}-${t.remind}`;
         if (now < ringAt || now > dueAt + 2 * 3600_000 || seen.includes(key)) continue;
@@ -376,7 +378,7 @@ export function Todos() {
     });
   }
 
-  const dates: Dates = { today: ymd(karachiToday()), tomorrow: ymd(addDays(karachiToday(), 1)), now: nowHm() };
+  const dates: Dates = { today: ymd(localToday()), tomorrow: ymd(addDays(localToday(), 1)), now: nowHm() };
   const ready = state.status === "ready" ? state : null;
   const sections = (layout: "stack" | "board") =>
     ready!.lists.map((list, i) => (
@@ -903,7 +905,7 @@ function GroupColumns({
   onPriority: (t: TodoTask, p: TaskPriority | null) => void;
 }) {
   const open = tasks.filter((t) => !isDone(t));
-  const weekEnd = ymd(addDays(karachiToday(), 7));
+  const weekEnd = ymd(addDays(localToday(), 7));
   const columns: { key: string; title: string; band: string; tasks: TodoTask[]; onDrop?: (t: TodoTask) => void }[] =
     group === "priority"
       ? [
@@ -1112,7 +1114,7 @@ function AddTask({ onAdd }: { onAdd: (title: string, due: string | null, time: s
           value={time}
           onChange={(e) => {
             setTime(e.target.value);
-            if (e.target.value && !due) setDue(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }));
+            if (e.target.value && !due) setDue(new Date().toLocaleDateString("en-CA", { timeZone: currentZone() }));
           }}
           aria-label="Due time"
           className="rounded-lg border border-line bg-surface px-2 py-1 text-xs"
@@ -1262,7 +1264,7 @@ function TaskDetail({
             value={time}
             onChange={(e) => {
               setTime(e.target.value);
-              if (e.target.value && !due) setDue(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }));
+              if (e.target.value && !due) setDue(new Date().toLocaleDateString("en-CA", { timeZone: currentZone() }));
             }}
             aria-label="Due time"
             className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-fg"

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addReply, deleteReply, listReplies, updateReply } from "@/app/replies/actions";
 import { onDashboardRefresh } from "@/lib/refresh-event";
 import { PENDING_SHARE_KEY, parseShared, type Reply } from "@/lib/replies";
+import { currentZone } from "@/lib/user-zone";
 
 // "Replies pending": messages SS still has to answer. WhatsApp → Share →
 // SS Dashboard lands here (via /share) with the message filled in; it can also
@@ -14,7 +15,7 @@ const PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 function karachiDate(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86_400_000);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: currentZone(), year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { addSsTask, applyTask, assignTask, createBucket, editColumn, editSsTask, moveColumnTo, placeTask, projectBoard, removeTask, saveBucket } from "@/app/sstasks/actions";
 import { TaskPanel } from "@/components/task-panel";
-import { karachiToday } from "@/lib/time";
+import { zoneToday } from "@/lib/time";
+import { currentZone, useZone } from "@/lib/user-zone";
 import type { SsBoardTask, SsProjectBoard } from "@/lib/sstasks";
 
 type Project = { id: string; name: string; workspace: string };
@@ -90,7 +91,7 @@ export function ProjectBoard({
   // Board or Calendar (remembered in this browser); the calendar's month, as its first day.
   const [mode, setMode] = useState<"board" | "calendar">("board");
   const [month, setMonth] = useState(() => {
-    const t = karachiToday();
+    const t = zoneToday(currentZone());
     return `${t.y}-${String(t.m).padStart(2, "0")}-01`;
   });
   const [dayOver, setDayOver] = useState<string | null>(null);
@@ -105,7 +106,8 @@ export function ProjectBoard({
       localStorage.setItem(MODE_KEY, m);
     } catch {}
   };
-  const k = karachiToday();
+  const zone = useZone();
+  const k = zoneToday(zone);
   const today = `${k.y}-${String(k.m).padStart(2, "0")}-${String(k.d).padStart(2, "0")}`;
 
   const load = useCallback(async () => {

@@ -24,7 +24,7 @@ const EXTRA: Record<string, { action: string; label: string } | undefined> = {
 };
 
 const amountFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Karachi" });
+const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 function ago(iso: string) {
   const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
@@ -373,7 +373,7 @@ function InboxPanel({
                             </div>
                             <div className="shrink-0 text-right">
                               {a.amount != null && <p className="text-sm font-semibold tabular-nums">{amountFmt.format(Number(a.amount))}</p>}
-                              {a.date && <p className="text-[11px] text-muted">{dateFmt.format(new Date(`${a.date}T00:00:00+05:00`))}</p>}
+                              {a.date && <p className="text-[11px] text-muted">{dateFmt.format(new Date(`${a.date}T00:00:00Z`))}</p>}
                             </div>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">

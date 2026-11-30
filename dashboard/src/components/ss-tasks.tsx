@@ -7,7 +7,8 @@ import { AssignByEmail, InviteLink, type Msg } from "@/components/invite";
 import { TaskPanel } from "@/components/task-panel";
 import { cancelInvite, addSsProject, addSsTask, assignTask, editSsTask, projectMembers, removeProject, removeTask, setProjectMember, shareProject, tickSsTask } from "@/app/sstasks/actions";
 import { onDashboardRefresh } from "@/lib/refresh-event";
-import { addDays, karachiToday } from "@/lib/time";
+import { addDays, zoneLabel, zoneToday } from "@/lib/time";
+import { useZone } from "@/lib/user-zone";
 import type { CalendarEvent } from "@/lib/types";
 
 // Task Hub on the dashboard, Planner-style: the open tasks given to SS and
@@ -204,7 +205,8 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
     });
   }
 
-  const today = karachiToday();
+  const zone = useZone(); // "today", the week grid's hours and appointments follow the chosen zone
+  const today = zoneToday(zone);
   const todayS = ymd(today);
   const tomorrowS = ymd(addDays(today, 1));
   const weekS = ymd(addDays(today, 7));
@@ -226,7 +228,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
     const parts: [string, number][] = calRange.days > 31 ? [[calRange.start, 31], [shift(calRange.start, 31), calRange.days - 31]] : [[calRange.start, calRange.days]];
     Promise.all(
       parts.map(([from, days]) =>
-        fetch(`/api/calendar?from=${from}&days=${days}`, { cache: "no-store" })
+        fetch(`/api/calendar?from=${from}&days=${days}&tz=${encodeURIComponent(zone)}`, { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : { events: [] }))
           .then((j: { events?: CalendarEvent[] }) => j.events ?? [])
           .catch(() => [] as CalendarEvent[]),
@@ -239,7 +241,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
     return () => {
       alive = false;
     };
-  }, [prefs.view, calRange]);
+  }, [prefs.view, calRange, zone]);
   useEffect(() => {
     const id = setInterval(() => setNowTick(Date.now()), 60_000);
     return () => clearInterval(id);
@@ -1135,7 +1137,8 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
     function weekGrid() {
       const HOUR = 48;
       const now = new Date(nowTick);
-      const nowMin = Number(now.toLocaleString("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", hour12: false })) * 60 + now.getMinutes();
+      const [nowH, nowM] = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+      const nowMin = nowH * 60 + nowM;
       const cols = "grid grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]";
       type Item = { key: string; top: number; bottom: number; lane: number; lanes: number; appt?: CalendarEvent; task?: Task };
       const layout = (day: string): Item[] => {
@@ -1183,7 +1186,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
             <div className="min-w-[680px]">
               {/* Day headings */}
               <div className={`${cols} border-b border-line bg-surface-2/40`}>
-                <div className="self-end pb-1 pl-1 text-[10px] text-muted">PKT</div>
+                <div className="self-end pb-1 pl-1 text-[10px] text-muted">{zoneLabel(zone)}</div>
                 {days.map((day) => {
                   const isToday = day === todayS;
                   return (

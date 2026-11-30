@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatAmount, formatValue, trend } from "@/lib/format";
-import { TIME_ZONE } from "@/lib/time";
 import type { CardFormat, CardResult } from "@/lib/types";
 import { AppGlyph } from "./app-icon";
 import { Section } from "./section";
@@ -43,7 +42,8 @@ const THEMES: Record<string, Theme> = {
   MBL: { header: "linear-gradient(90deg, #0b6fb3, #1b95d8)", accent: "#0b80c8" },
 };
 
-const timeFmt = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit" });
+// "Updated 11:50 AM" in this device's own time.
+const timeFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 
 export function Reports({
   cards,

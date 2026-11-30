@@ -204,6 +204,7 @@ export async function listEvents(
   db: SupabaseClient,
   timeMin: string,
   timeMax: string,
+  timeZone: string = TIME_ZONE,
 ): Promise<{ events: CalendarEvent[]; calendars: WritableCalendar[] }> {
   const token = await accessToken(db);
   const list = await calendarGet<{ items?: GCalendar[] }>(token, "/users/me/calendarList", { minAccessRole: "reader" });
@@ -221,7 +222,7 @@ export async function listEvents(
         singleEvents: "true",
         orderBy: "startTime",
         maxResults: "250",
-        timeZone: TIME_ZONE,
+        timeZone,
       });
       return (res.items ?? [])
         .filter((e) => e.status !== "cancelled")
@@ -262,10 +263,10 @@ export type NewEvent = {
 
 /**
  * Adds an event. Dates are YYYY-MM-DD; timed events take local date-times
- * (YYYY-MM-DDTHH:MM) in TIME_ZONE. endDate is inclusive here and converted to
+ * (YYYY-MM-DDTHH:MM) in `timeZone` (the viewer's). endDate is inclusive here and converted to
  * Google's exclusive end.
  */
-export async function createEvent(db: SupabaseClient, input: NewEvent) {
+export async function createEvent(db: SupabaseClient, input: NewEvent, timeZone: string = TIME_ZONE) {
   const { data } = await db.from("dashboard_oauth_tokens").select("scope").eq("provider", "google").maybeSingle();
   if (data && !canWrite(data.scope)) throw new GoogleNeedsReconnect("Reconnect Google Calendar to allow adding events");
   const token = await accessToken(db);
@@ -282,8 +283,8 @@ export async function createEvent(db: SupabaseClient, input: NewEvent) {
     ...(input.allDay
       ? { start: { date: input.startDate }, end: { date: nextDay(input.endDate) } }
       : {
-          start: { dateTime: `${input.start}:00`, timeZone: TIME_ZONE },
-          end: { dateTime: `${input.end}:00`, timeZone: TIME_ZONE },
+          start: { dateTime: `${input.start}:00`, timeZone },
+          end: { dateTime: `${input.end}:00`, timeZone },
         }),
   };
 
@@ -301,7 +302,7 @@ export async function createEvent(db: SupabaseClient, input: NewEvent) {
   if (!res.ok) throw new Error(`Google Calendar error: ${json.error?.message ?? res.status}`);
 }
 
-// Sort by local wall-clock time (events come back in TIME_ZONE because of the
+// Sort by local wall-clock time (events come back in the requested zone because of the
 // timeZone parameter); all-day events go first within their day (" " < "T").
 function sortKey(e: CalendarEvent) {
   return e.allDay ? `${e.start} ` : e.start.slice(0, 19);

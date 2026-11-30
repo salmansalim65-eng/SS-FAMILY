@@ -1,6 +1,7 @@
 "use server";
 
 import { createEvent, GoogleNeedsReconnect, GoogleNotConnected } from "@/lib/google";
+import { requestZone } from "@/lib/request-zone";
 import { requireOwner } from "@/lib/supabase/server";
 
 export type EventResult = { ok: true } | { ok: false; error: string; reconnect?: boolean };
@@ -27,7 +28,7 @@ export async function addCalendarEvent(form: FormData): Promise<EventResult> {
     if (allDay) {
       const endDate = text(form, "endDate", 10) || date;
       if (!DATE.test(endDate) || endDate < date) return { ok: false, error: "The end date can't be before the start date." };
-      await createEvent(supabase, { ...common, allDay: true, startDate: date, endDate });
+      await createEvent(supabase, { ...common, allDay: true, startDate: date, endDate }, await requestZone());
     } else {
       const start = text(form, "startTime", 5);
       const end = text(form, "endTime", 5);
@@ -35,7 +36,7 @@ export async function addCalendarEvent(form: FormData): Promise<EventResult> {
       if (end === start) return { ok: false, error: "The end time must be after the start time." };
       // An end time earlier than the start means it runs past midnight.
       const endDay = end < start ? nextDay(date) : date;
-      await createEvent(supabase, { ...common, allDay: false, start: `${date}T${start}`, end: `${endDay}T${end}` });
+      await createEvent(supabase, { ...common, allDay: false, start: `${date}T${start}`, end: `${endDay}T${end}` }, await requestZone());
     }
     return { ok: true };
   } catch (e) {

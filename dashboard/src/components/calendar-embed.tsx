@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { TIME_ZONE } from "@/lib/time";
+import { useZone } from "@/lib/user-zone";
 
-function withParams(src: string, mode: "AGENDA" | "WEEK" | "MONTH") {
+function withParams(src: string, mode: "AGENDA" | "WEEK" | "MONTH", zone: string) {
   const url = new URL(src);
   url.searchParams.set("mode", mode);
-  url.searchParams.set("ctz", TIME_ZONE);
+  url.searchParams.set("ctz", zone);
   return url.toString();
 }
 
 export function CalendarEmbed({ src }: { src: string | null }) {
   const [mode, setMode] = useState<"AGENDA" | "WEEK" | "MONTH">("AGENDA");
+  const zone = useZone();
 
   if (!src) {
     return (
@@ -45,7 +46,7 @@ export function CalendarEmbed({ src }: { src: string | null }) {
       <iframe
         key={mode}
         title="Google Calendar"
-        src={withParams(src, mode)}
+        src={withParams(src, mode, zone)}
         className="h-[420px] w-full bg-white sm:h-[520px]"
         loading="lazy"
       />
