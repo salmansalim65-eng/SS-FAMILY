@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { todayKey } from "@/lib/dates";
+import { TZ_CHOICES, TZ_KEY, todayKey, userZone, zoneLabel, zonePreference } from "@/lib/dates";
 import { supabase } from "@/lib/supabase/client";
 import { COLORS } from "@/lib/types";
 import { Bell } from "./bell";
@@ -33,6 +33,17 @@ export function Shell({ userId, children }: { userId: string; children: React.Re
     } else setOpen(true);
   }
   const [lateCount, setLateCount] = useState(0);
+  // Time zone for dates ("Auto" = this device's), set after mount so the server render matches.
+  const [zone, setZone] = useState<{ tz: string; pref: string } | null>(null);
+  const [zoneMenu, setZoneMenu] = useState(false);
+  useEffect(() => setZone({ tz: userZone(), pref: zonePreference() }), []);
+  function chooseZone(id: string) {
+    try {
+      localStorage.setItem(TZ_KEY, id);
+    } catch {}
+    // Every date on the page follows the zone: reload to redraw them all.
+    window.location.reload();
+  }
 
   // How many of the tasks I can see are past their due date.
   useEffect(() => {
@@ -134,6 +145,35 @@ export function Shell({ userId, children }: { userId: string; children: React.Re
             ☰
           </button>
           <div className="flex-1" />
+          {zone && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setZoneMenu((v) => !v)}
+                title={`Time zone: ${zone.tz} — click to change`}
+                className="rounded-full border border-line bg-surface px-2.5 py-1.5 text-xs font-medium hover:bg-surface-2"
+              >
+                🕒 {zoneLabel(zone.tz)}
+              </button>
+              {zoneMenu && (
+                <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-line bg-surface p-2 text-sm shadow-xl">
+                  <p className="px-2 pb-1 text-xs text-muted">Time zone for dates (this browser)</p>
+                  {TZ_CHOICES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => chooseZone(c.id)}
+                      className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left hover:bg-surface-2"
+                    >
+                      <span>{c.label}</span>
+                      {zone.pref === c.id && <span aria-hidden>✓</span>}
+                    </button>
+                  ))}
+                  <p className="px-2 pt-1 text-[11px] text-muted">Now: {zone.tz}</p>
+                </div>
+              )}
+            </div>
+          )}
           <Bell userId={userId} />
           <button type="button" onClick={toggleTheme} aria-label="Dark / light" className="grid size-9 place-items-center rounded-full border border-line bg-surface hover:bg-surface-2">
             ☾

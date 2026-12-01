@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Avatar, useAppData } from "@/components/data";
 import { NewProjectDialog } from "@/components/new-project";
+import { todayKey } from "@/lib/dates";
 import { supabase } from "@/lib/supabase/client";
 
 /** A workspace (company): its projects, with open / late counts, and its people. */
@@ -18,7 +19,7 @@ export default function WorkspacePage() {
 
   useEffect(() => {
     if (!list.length) return;
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+    const today = todayKey();
     supabase()
       .from("tasks")
       .select("project_id, due_date")
