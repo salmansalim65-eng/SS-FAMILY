@@ -214,3 +214,27 @@ export async function disconnectGoogleCalendar() {
     await disconnectGoogle(supabase);
   });
 }
+
+/**
+ * Sets (or changes) the owner's sign-in password. Supabase keeps only a hash,
+ * so a saved password can never be shown again; the form lets SS see what
+ * they are typing before saving.
+ */
+export async function changePassword(form: FormData): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireOwner();
+    const password = String(form.get("password") ?? "");
+    const confirm = String(form.get("confirm") ?? "");
+    if (password.length < 8) return { ok: false, error: "Use at least 8 characters." };
+    if (password.length > 72) return { ok: false, error: "Use at most 72 characters." };
+    if (password !== confirm) return { ok: false, error: "The two passwords are not the same." };
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      const again = /reauth|nonce|recent/i.test(error.message);
+      return { ok: false, error: again ? "For safety, sign out and sign in again with the emailed code, then set the password." : error.message };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not save the password." };
+  }
+}
