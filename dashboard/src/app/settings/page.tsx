@@ -10,6 +10,7 @@ import { CardsEditor } from "./cards-editor";
 import { GoogleCalendarSettings } from "./google-calendar";
 import { GeneralForm } from "./general-form";
 import { MicrosoftTodoSettings } from "./microsoft-todo";
+import { PasswordForm } from "./password-form";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       <SettingsBlock id="general" title="General">
         <GeneralForm settings={settings} />
+      </SettingsBlock>
+
+      <SettingsBlock id="password" title="Password" hint="Set or change the password you sign in with.">
+        <PasswordForm />
       </SettingsBlock>
 
       <SettingsBlock id="lock" title="Fingerprint lock" hint="Asks for your fingerprint each time the dashboard opens on this device.">
