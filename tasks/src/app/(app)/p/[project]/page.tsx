@@ -44,6 +44,21 @@ function Board() {
   const [query, setQuery] = useState("");
   const [views, setViews] = useState<Set<string>>(new Set());
   const [person, setPerson] = useState("");
+  // Board or Calendar (remembered in this browser); the calendar's month as its first day.
+  const [mode, setMode] = useState<"board" | "calendar">("board");
+  const [month, setMonth] = useState(() => `${todayKey().slice(0, 7)}-01`);
+  const [dayOver, setDayOver] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("tasks.boardMode") === "calendar") setMode("calendar");
+    } catch {}
+  }, []);
+  function chooseMode(m: "board" | "calendar") {
+    setMode(m);
+    try {
+      localStorage.setItem("tasks.boardMode", m);
+    } catch {}
+  }
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -277,6 +292,148 @@ function Board() {
   const openCount = tasks.filter((t) => !t.done).length;
   const shownOpen = tasks.filter((t) => !t.done && passes(t)).length;
 
+  /** A new due date from the calendar; moving an open task's date later (or off) needs a reason, as in the task panel. */
+  async function setDue(t: Task, due: string | null) {
+    if (t.due_date === due) return;
+    const postpone = !!t.due_date && !t.done && (due === null || due > t.due_date);
+    if (!postpone) return patch(t, { due_date: due });
+    const reason = prompt(`Why is the due date moving from ${dmy(t.due_date!)} to ${due ? dmy(due) : "no date"}?\n(The project owner sees this reason.)`);
+    if (reason === null) return;
+    if (!reason.trim()) return setError("Write a reason to move the due date later.");
+    const { error } = await supabase().rpc("postpone_task", { p_task: t.id, p_due: due, p_reason: reason.trim() });
+    if (error) return setError(error.message);
+    load();
+  }
+
+  async function addOnDay(day: string) {
+    const first = buckets[0];
+    if (!first) return setError("Add a bucket first.");
+    const title = prompt(`New task on ${dmy(day)}`)?.trim();
+    if (!title) return;
+    const position = Math.max(0, ...tasks.filter((t) => t.bucket_id === first.id).map((t) => t.position)) + 1;
+    const { error } = await supabase().from("tasks").insert({ project_id: projectId, bucket_id: first.id, title, position, due_date: day });
+    if (error) return setError(error.message);
+    load();
+  }
+
+  /** Calendar: tasks on their due dates (drag to another day, or to "No date"); undated tasks on the side. */
+  function calendarView() {
+    const colorOf = (t: Task) => {
+      const i = buckets.findIndex((b) => b.id === t.bucket_id);
+      return t.done ? "#94a3b8" : COLUMN_COLORS[(i < 0 ? 0 : i) % COLUMN_COLORS.length];
+    };
+    const shown = tasks.filter(passes);
+    const undated = shown.filter((t) => !t.done && !t.due_date);
+    const firstDow = (new Date(`${month}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const start = addDaysKey(month, -firstDow);
+    const days = Array.from({ length: 42 }, (_, i) => addDaysKey(start, i));
+    const byDay = new Map<string, Task[]>();
+    for (const t of shown) if (t.due_date) byDay.set(t.due_date, [...(byDay.get(t.due_date) ?? []), t]);
+    const shiftMonth = (n: number) => {
+      const d = new Date(`${month}T00:00:00Z`);
+      d.setUTCMonth(d.getUTCMonth() + n, 1);
+      setMonth(d.toISOString().slice(0, 10));
+    };
+    const dropOn = (due: string | null) => (e: React.DragEvent) => {
+      e.preventDefault();
+      setDayOver(null);
+      const t = drag.task;
+      drag.task = null;
+      if (t) setDue(t, due);
+    };
+    const chip = (t: Task) => (
+      <div
+        key={t.id}
+        draggable
+        onDragStart={(e) => {
+          drag.task = t;
+          e.dataTransfer.setData("text/plain", t.title);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onDragEnd={() => {
+          drag.task = null;
+          setDayOver(null);
+        }}
+        onClick={() => setOpen(t.id)}
+        title={t.title}
+        style={{ borderLeft: `3px solid ${colorOf(t)}`, background: `color-mix(in srgb, ${colorOf(t)} 10%, transparent)` }}
+        className={`cursor-pointer truncate rounded px-1.5 py-0.5 text-xs ${t.done ? "text-muted line-through" : ""}`}
+        dir="auto"
+      >
+        {t.title}
+      </div>
+    );
+    return (
+      <div className="flex min-h-[70dvh] flex-1 gap-3">
+        <aside
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDayOver("none");
+          }}
+          onDragLeave={() => setDayOver((d) => (d === "none" ? null : d))}
+          onDrop={dropOn(null)}
+          className={`hidden w-56 shrink-0 flex-col rounded-xl border bg-surface-2 p-2 md:flex ${dayOver === "none" ? "border-accent" : "border-line"}`}
+        >
+          <p className="px-1 pb-1 text-sm font-semibold">
+            No date <span className="text-xs font-normal text-muted">({undated.length})</span>
+          </p>
+          <p className="px-1 pb-2 text-[11px] text-muted">Drag a task onto a day to plan it; back here to clear the date.</p>
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">{undated.map(chip)}</div>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="mb-2 flex items-center gap-2">
+            <button type="button" onClick={() => shiftMonth(-1)} className="rounded-full border border-line bg-surface px-2.5 py-0.5 hover:bg-surface-2" aria-label="Previous month">
+              ‹
+            </button>
+            <h3 className="min-w-40 text-center font-semibold">
+              {new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}T00:00:00Z`))}
+            </h3>
+            <button type="button" onClick={() => shiftMonth(1)} className="rounded-full border border-line bg-surface px-2.5 py-0.5 hover:bg-surface-2" aria-label="Next month">
+              ›
+            </button>
+            <button type="button" onClick={() => setMonth(`${today.slice(0, 7)}-01`)} className="rounded-full border border-line bg-surface px-3 py-0.5 text-sm hover:bg-surface-2">
+              Today
+            </button>
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted">
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => (
+              <div key={w} className="pb-1">
+                {w}
+              </div>
+            ))}
+          </div>
+          <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6 gap-1">
+            {days.map((day) => {
+              const list = byDay.get(day) ?? [];
+              const inMonth = day.slice(0, 7) === month.slice(0, 7);
+              const isToday = day === today;
+              return (
+                <div
+                  key={day}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDayOver(day);
+                  }}
+                  onDragLeave={() => setDayOver((d) => (d === day ? null : d))}
+                  onDrop={dropOn(day)}
+                  className={`group flex min-h-20 flex-col overflow-hidden rounded-lg border p-1 ${dayOver === day ? "border-accent bg-accent/10" : isToday ? "border-accent/60 bg-surface" : "border-line bg-surface"} ${inMonth ? "" : "opacity-50"}`}
+                >
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className={`text-xs ${isToday ? "rounded-full bg-accent px-1.5 font-semibold text-white" : day < today ? "text-muted" : ""}`}>{Number(day.slice(8))}</span>
+                    <button type="button" onClick={() => addOnDay(day)} className="text-xs text-muted opacity-0 hover:text-accent group-hover:opacity-100" title="Add a task on this day">
+                      ＋
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">{list.map(chip)}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -320,6 +477,24 @@ function Board() {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="View" className="mr-1 flex rounded-full border border-line bg-surface p-0.5 text-sm">
+          {(
+            [
+              ["board", "▦ Board"],
+              ["calendar", "📅 Calendar"],
+            ] as const
+          ).map(([m, label]) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => chooseMode(m)}
+              className={`rounded-full px-3 py-0.5 ${mode === m ? "bg-accent text-white" : "text-muted hover:text-fg"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <input
           type="search"
           aria-label="Search tasks"
@@ -392,7 +567,8 @@ function Board() {
           {new Date(takeover.created_at).toLocaleDateString("en-GB")}.
         </p>
       )}
-      <div className="flex flex-1 items-start gap-3 overflow-x-auto pb-4">
+      {mode === "calendar" && calendarView()}
+      <div className={`flex flex-1 items-start gap-3 overflow-x-auto pb-4 ${mode === "calendar" ? "hidden" : ""}`}>
         {buckets.map((b, bi) => {
           const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
           const all = tasks.filter((t) => t.bucket_id === b.id && passes(t));
