@@ -48,12 +48,12 @@ type View = "list" | "board" | "calendar";
 type GroupBy = "project" | "progress" | "due" | "priority" | "assignee";
 type Workspace = { id: string; name: string; color: string | null };
 type Filter = "late" | "today" | "week" | "high";
-type Prefs = { tab: Tab; view: View; groupBy: GroupBy; byMeGroupBy: GroupBy; folded: string[]; lastProject: string | null };
+type Prefs = { tab: Tab; view: View; viewChosen?: boolean; groupBy: GroupBy; byMeGroupBy: GroupBy; folded: string[]; lastProject: string | null };
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; tasks: Task[]; projects: Project[]; workspaces: Workspace[] };
 type Group = { key: string; label: string; sub?: string; color: string; tasks: Task[]; droppable: boolean };
 type Patch = { due?: string | null; time?: string | null; priority?: string | null; project?: string; bucket?: string };
 
-const DEFAULT_PREFS: Prefs = { tab: "all", view: "list", groupBy: "project", byMeGroupBy: "assignee", folded: [], lastProject: null };
+const DEFAULT_PREFS: Prefs = { tab: "all", view: "board", groupBy: "project", byMeGroupBy: "assignee", folded: [], lastProject: null };
 const GRAY = "#94a3b8";
 
 const PRIORITIES: { key: Priority; label: string; color: string; chip: string }[] = [
@@ -109,6 +109,8 @@ function readPrefs(): Prefs {
   try {
     // The panel always opens on "All"; the other choices are remembered.
     const p = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}"), tab: "all" as Tab };
+    // Board (columns) unless List or Calendar was picked by hand on this browser.
+    if (!p.viewChosen) p.view = "board";
     return Array.isArray(p.folded) ? p : DEFAULT_PREFS;
   } catch {
     return DEFAULT_PREFS;
@@ -677,13 +679,13 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
         </span>
         <h2 className="mr-auto truncate font-semibold">Task Hub</h2>
         <div className="flex rounded-xl bg-surface-2 p-0.5" role="group" aria-label="View">
-          <button type="button" onClick={() => setPref({ view: "list" })} aria-pressed={prefs.view === "list"} className={segBtn(prefs.view === "list")}>
+          <button type="button" onClick={() => setPref({ view: "list", viewChosen: true })} aria-pressed={prefs.view === "list"} className={segBtn(prefs.view === "list")}>
             ☰ List
           </button>
           <button
             type="button"
             onClick={() => {
-              setPref({ view: "board" });
+              setPref({ view: "board", viewChosen: true });
               setFull(true);
             }}
             aria-pressed={prefs.view === "board"}
@@ -695,7 +697,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
           <button
             type="button"
             onClick={() => {
-              setPref({ view: "calendar" });
+              setPref({ view: "calendar", viewChosen: true });
               setFull(true);
             }}
             aria-pressed={prefs.view === "calendar"}
