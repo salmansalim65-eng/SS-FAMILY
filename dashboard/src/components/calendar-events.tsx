@@ -342,6 +342,9 @@ function EventDialog({
   onSaved: (date: string) => void;
 }) {
   const [allDay, setAllDay] = useState(false);
+  const [date, setDate] = useState(draft.date);
+  const [repeat, setRepeat] = useState("none");
+  const [ends, setEnds] = useState("never");
   const [start, setStart] = useState(draft.start);
   const [end, setEnd] = useState(plusHour(draft.start));
   const [error, setError] = useState<{ text: string; reconnect?: boolean } | null>(
@@ -387,7 +390,7 @@ function EventDialog({
         <input ref={titleRef} name="title" required maxLength={300} placeholder="Add title" className={`${field} text-base`} />
 
         <div className="flex flex-wrap items-center gap-2">
-          <input type="date" name="date" required defaultValue={draft.date} className={`${field} w-auto flex-1`} aria-label="Date" />
+          <input type="date" name="date" required value={date} onChange={(e) => setDate(e.target.value)} className={`${field} w-auto flex-1`} aria-label="Date" />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="allDay" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
             All day
@@ -415,6 +418,32 @@ function EventDialog({
             />
             <span className="text-muted">–</span>
             <input type="time" name="endTime" required value={end} onChange={(e) => setEnd(e.target.value)} className={field} aria-label="End time" />
+          </div>
+        )}
+
+        {/* Repeat: sent to Google as a recurrence rule. */}
+        <select name="repeat" value={repeat} onChange={(e) => setRepeat(e.target.value)} className={field} aria-label="Repeat">
+          {repeatChoices(date).map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        {repeat !== "none" && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted">Ends</span>
+            <select name="ends" value={ends} onChange={(e) => setEnds(e.target.value)} className={`${field} w-auto`} aria-label="Ends">
+              <option value="never">Never</option>
+              <option value="on">On date</option>
+              <option value="after">After</option>
+            </select>
+            {ends === "on" && <input type="date" name="until" required min={date} className={`${field} w-auto`} aria-label="Repeat until" />}
+            {ends === "after" && (
+              <>
+                <input type="number" name="count" required min={1} max={730} defaultValue={10} className={`${field} w-24`} aria-label="Number of times" />
+                <span className="text-muted">times</span>
+              </>
+            )}
           </div>
         )}
 
@@ -742,4 +771,19 @@ function Skeleton() {
       ))}
     </div>
   );
+}
+
+/** The repeat choices, worded for the chosen date (as Google Calendar words them). */
+function repeatChoices(date: string) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : new Date();
+  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(d);
+  const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(d);
+  return [
+    { value: "none", label: "Does not repeat" },
+    { value: "daily", label: "Every day" },
+    { value: "weekdays", label: "Every weekday (Monday to Friday)" },
+    { value: "weekly", label: `Every week on ${weekday}` },
+    { value: "monthly", label: `Every month on day ${d.getUTCDate()}` },
+    { value: "yearly", label: `Every year on ${dayMonth}` },
+  ];
 }
