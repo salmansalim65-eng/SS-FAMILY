@@ -259,6 +259,8 @@ export type NewEvent = {
   title: string;
   location: string;
   description: string;
+  /** RRULE lines for a repeating event. */
+  recurrence?: string[];
 } & ({ allDay: true; startDate: string; endDate: string } | { allDay: false; start: string; end: string });
 
 /**
@@ -280,6 +282,7 @@ export async function createEvent(db: SupabaseClient, input: NewEvent, timeZone:
     summary: input.title,
     location: input.location || undefined,
     description: input.description || undefined,
+    ...(input.recurrence?.length ? { recurrence: input.recurrence } : {}),
     ...(input.allDay
       ? { start: { date: input.startDate }, end: { date: nextDay(input.endDate) } }
       : {

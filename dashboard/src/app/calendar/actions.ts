@@ -23,7 +23,15 @@ export async function addCalendarEvent(form: FormData): Promise<EventResult> {
     const allDay = form.get("allDay") === "on";
     if (!title) return { ok: false, error: "Add a title." };
     if (!DATE.test(date)) return { ok: false, error: "Pick a date." };
-    const common = { calendarId, title, location: text(form, "location", 500), description: text(form, "description", 4000) };
+    const rule = recurrence(form, date, allDay);
+    if (typeof rule === "object" && rule && "error" in rule) return { ok: false, error: rule.error };
+    const common = {
+      calendarId,
+      title,
+      location: text(form, "location", 500),
+      description: text(form, "description", 4000),
+      recurrence: typeof rule === "string" ? [rule] : undefined,
+    };
 
     if (allDay) {
       const endDate = text(form, "endDate", 10) || date;
@@ -51,4 +59,34 @@ function nextDay(d: string) {
   const t = new Date(`${d}T00:00:00Z`);
   t.setUTCDate(t.getUTCDate() + 1);
   return t.toISOString().slice(0, 10);
+}
+
+const FREQ: Record<string, string> = {
+  daily: "FREQ=DAILY",
+  weekdays: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+  weekly: "FREQ=WEEKLY",
+  monthly: "FREQ=MONTHLY",
+  yearly: "FREQ=YEARLY",
+};
+
+/** The form's Repeat / Ends as a Google recurrence rule (RRULE), null for a one-off. */
+function recurrence(form: FormData, date: string, allDay: boolean): string | null | { error: string } {
+  const repeat = text(form, "repeat", 20) || "none";
+  if (repeat === "none") return null;
+  const freq = FREQ[repeat];
+  if (!freq) return { error: "Unknown repeat choice." };
+  const ends = text(form, "ends", 10) || "never";
+  if (ends === "on") {
+    const until = text(form, "until", 10);
+    if (!DATE.test(until) || until < date) return { error: "The repeat end date can't be before the event." };
+    const compact = until.replaceAll("-", "");
+    // All-day events end on a date; timed ones at the end of that day (UTC, as Google expects).
+    return `RRULE:${freq};UNTIL=${allDay ? compact : `${compact}T235959Z`}`;
+  }
+  if (ends === "after") {
+    const count = Math.trunc(Number(text(form, "count", 4)));
+    if (!(count >= 1 && count <= 730)) return { error: "Repeat between 1 and 730 times." };
+    return `RRULE:${freq};COUNT=${count}`;
+  }
+  return `RRULE:${freq}`;
 }
