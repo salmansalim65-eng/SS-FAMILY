@@ -55,6 +55,8 @@ export type CardDetail = {
   rows?: { label: string; value: number | null; suffix?: string; unit?: string; tone?: "up" | "down"; plain?: boolean }[];
   progress?: number; // 0–100
   note?: string;
+  // Side-by-side figures in place of the one big number, e.g. Last month | Current | Year TD.
+  columns?: { label: string; value: number | null; suffix?: string; tone?: "up" | "down" }[];
 };
 
 export type CardResult = {

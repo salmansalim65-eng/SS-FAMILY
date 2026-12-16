@@ -292,6 +292,26 @@ function KpiCard({
         </div>
       ) : (
         <>
+          {detail?.columns ? (
+            // Side by side, as on the projects' own dashboards: Last month | Current | Year TD.
+            <div
+              className="-mx-1 mt-1 grid divide-x divide-line text-center"
+              style={{ gridTemplateColumns: `repeat(${detail.columns.length}, minmax(0, 1fr))` }}
+            >
+              {detail.columns.map((c, i) => (
+                <div key={i} className="min-w-0 px-1">
+                  <p
+                    className={`truncate text-base font-semibold tabular-nums tracking-tight ${
+                      c.tone === "up" ? "text-up" : c.tone === "down" ? "text-down" : ""
+                    }`}
+                  >
+                    {c.value == null ? "—" : formatAmount(c.value, "compact", undefined, c.suffix)}
+                  </p>
+                  <p className="truncate text-[9px] font-medium uppercase tracking-wide text-muted">{c.label}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
           <p
             className={`mt-1 truncate font-semibold tabular-nums tracking-tight ${display.length > 14 ? "text-base" : "text-lg sm:text-xl"} ${
               detail?.tone === "up" ? "text-up" : detail?.tone === "down" ? "text-down" : ""
@@ -299,6 +319,7 @@ function KpiCard({
           >
             {display}
           </p>
+          )}
           {detail?.rows && detail.rows.length > 0 && (
             <dl className="mt-1.5 space-y-0.5 text-[11px] leading-snug">
               {detail.rows.map((r, i) => (
@@ -319,7 +340,7 @@ function KpiCard({
             </div>
           )}
           {detail?.note && !theme && <p className="mt-1 truncate text-[10px] text-muted">{detail.note}</p>}
-          {change != null && (
+          {change != null && !detail?.columns && (
             <p className="mt-1 text-[11px]">
               <span className={good == null ? "text-muted" : good ? "text-up" : "text-down"}>
                 {change > 0 ? "▲" : change < 0 ? "▼" : "•"} {Math.abs(change).toFixed(1)}%
