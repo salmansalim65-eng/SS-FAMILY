@@ -119,6 +119,14 @@ function cardDetail(obj: Record<string, unknown>): CardDetail | undefined {
         plain: r?.plain === true || undefined,
       }))
     : undefined;
+  const columns = Array.isArray(obj.columns)
+    ? obj.columns.slice(0, 4).map((c: Record<string, unknown>) => ({
+        label: text(c?.label, 20) ?? "",
+        value: num(c?.value),
+        suffix: text(c?.suffix, 8),
+        tone: tone(c?.tone),
+      }))
+    : undefined;
   const progress = num(obj.progress);
   const detail: CardDetail = {
     unit: text(obj.unit, 6),
@@ -128,6 +136,7 @@ function cardDetail(obj: Record<string, unknown>): CardDetail | undefined {
     rows,
     progress: progress == null ? undefined : Math.min(100, Math.max(0, progress)),
     note: text(obj.note, 120),
+    columns: columns?.length ? columns : undefined,
   };
   return Object.values(detail).some((v) => v !== undefined) ? detail : undefined;
 }
