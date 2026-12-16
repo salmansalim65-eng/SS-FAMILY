@@ -292,16 +292,26 @@ function KpiCard({
         </div>
       ) : (
         <>
+          {detail?.columns && (
+            // This month's figure in full and bold, as on the other cards; the columns sit under it.
+            <p
+              className={`mt-1 truncate font-semibold tabular-nums tracking-tight ${display.length > 14 ? "text-base" : "text-lg sm:text-xl"} ${
+                detail.tone === "up" ? "text-up" : detail.tone === "down" ? "text-down" : ""
+              }`}
+            >
+              {display}
+            </p>
+          )}
           {detail?.columns ? (
             // Side by side, as on the projects' own dashboards: Last month | Current | Year TD.
             <div
-              className="-mx-1 mt-1 grid divide-x divide-line text-center"
+              className="-mx-1 mt-2 grid divide-x divide-line border-t border-line pt-1.5 text-center"
               style={{ gridTemplateColumns: `repeat(${detail.columns.length}, minmax(0, 1fr))` }}
             >
               {detail.columns.map((c, i) => (
                 <div key={i} className="min-w-0 px-1">
                   <p
-                    className={`truncate text-base font-semibold tabular-nums tracking-tight ${
+                    className={`truncate text-sm font-medium tabular-nums tracking-tight ${
                       c.tone === "up" ? "text-up" : c.tone === "down" ? "text-down" : ""
                     }`}
                   >
