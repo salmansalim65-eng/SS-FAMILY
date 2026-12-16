@@ -1,8 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useEffect, useState } from "react";
 import type { DashboardCard } from "@/lib/types";
-import { deleteCard, saveCard } from "./actions";
+import { deleteCard, reorderCards, saveCard } from "./actions";
 import { Field, Status, dangerBtn, ghostBtn, inputCls, primaryBtn, useAction } from "./ui";
 
 const TYPE_LABEL: Record<DashboardCard["query_type"], string> = {
@@ -13,47 +25,100 @@ const TYPE_LABEL: Record<DashboardCard["query_type"], string> = {
 };
 
 export function CardsEditor({ cards }: { cards: DashboardCard[] }) {
+  const [items, setItems] = useState(cards);
   const [editing, setEditing] = useState<string | null>(null);
-  const projects = [...new Set(cards.map((c) => c.project))];
+  const reorder = useAction();
+  useEffect(() => setItems(cards), [cards]);
+  const projects = [...new Set(items.map((c) => c.project))];
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  // Drag ⠿ to reorder a project's cards; the new order is saved as 10, 20, 30 …
+  function onDragEnd(project: string, e: DragEndEvent) {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const list = items.filter((c) => c.project === project);
+    const moved = arrayMove(list, list.findIndex((c) => c.id === active.id), list.findIndex((c) => c.id === over.id));
+    setItems([...items.filter((c) => c.project !== project), ...moved].map((c) => {
+      const i = moved.findIndex((m) => m.id === c.id);
+      return i < 0 ? c : { ...c, sort_order: (i + 1) * 10 };
+    }));
+    reorder.exec(() => reorderCards(moved.map((c) => c.id)));
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted">Drag ⠿ to change a card&apos;s place on the dashboard.</p>
         <button type="button" className={ghostBtn} onClick={() => setEditing("new")}>+ Add card</button>
       </div>
       {editing === "new" && <CardForm onDone={() => setEditing(null)} />}
-      {projects.map((project) => (
-        <div key={project} className="space-y-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">{project}</h3>
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
-            {cards
-              .filter((c) => c.project === project)
-              .map((card) => (
-                <li key={card.id}>
-                  <div className="flex items-center gap-3 p-3">
-                    <div className="min-w-0 flex-1">
-                      <p className={`truncate font-medium ${card.is_active ? "" : "text-muted line-through"}`}>{card.title}</p>
-                      <p className="truncate text-xs text-muted">
-                        {TYPE_LABEL[card.query_type]}
-                        {card.table_name ? ` · ${card.table_name}` : ""}
-                        {card.date_range !== "all" ? ` · ${card.date_range.replace("_", " ")}` : ""}
-                      </p>
-                    </div>
-                    <button type="button" className={ghostBtn} onClick={() => setEditing(editing === card.id ? null : card.id)}>
-                      {editing === card.id ? "Close" : "Edit"}
-                    </button>
-                  </div>
-                  {editing === card.id && (
-                    <div className="border-t border-line p-3">
-                      <CardForm card={card} onDone={() => setEditing(null)} />
-                    </div>
-                  )}
-                </li>
-              ))}
-          </ul>
-        </div>
-      ))}
+      {projects.map((project) => {
+        const list = items.filter((c) => c.project === project);
+        return (
+          <div key={project} className="space-y-2">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">{project}</h3>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => onDragEnd(project, e)}>
+              <SortableContext items={list.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+                <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+                  {list.map((card) => (
+                    <SortableCard
+                      key={card.id}
+                      card={card}
+                      editing={editing === card.id}
+                      onEdit={() => setEditing(editing === card.id ? null : card.id)}
+                      onDone={() => setEditing(null)}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          </div>
+        );
+      })}
+      <Status error={reorder.error} />
     </div>
+  );
+}
+
+function SortableCard({ card, editing, onEdit, onDone }: { card: DashboardCard; editing: boolean; onEdit: () => void; onDone: () => void }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: card.id });
+  const style = { transform: CSS.Transform.toString(transform), transition };
+  return (
+    <li ref={setNodeRef} style={style} className={`bg-surface ${isDragging ? "relative z-10 shadow-lg" : ""}`}>
+      <div className="flex items-center gap-3 p-3">
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Drag ${card.title}`}
+          className="cursor-grab touch-none rounded-lg px-1.5 py-2 text-lg text-muted hover:bg-surface-2 active:cursor-grabbing"
+        >
+          ⠿
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className={`truncate font-medium ${card.is_active ? "" : "text-muted line-through"}`}>{card.title}</p>
+          <p className="truncate text-xs text-muted">
+            {TYPE_LABEL[card.query_type]}
+            {card.table_name ? ` · ${card.table_name}` : ""}
+            {card.date_range !== "all" ? ` · ${card.date_range.replace("_", " ")}` : ""}
+          </p>
+        </div>
+        <button type="button" className={ghostBtn} onClick={onEdit}>
+          {editing ? "Close" : "Edit"}
+        </button>
+      </div>
+      {editing && (
+        <div className="border-t border-line p-3">
+          <CardForm card={card} onDone={onDone} />
+        </div>
+      )}
+    </li>
   );
 }
 

@@ -128,6 +128,18 @@ export async function reorderApps(ids: string[]) {
 }
 
 // ---------------------------------------------------------------- cards
+/** Saves the cards' order within one project after a drag (10, 20, 30 …). */
+export async function reorderCards(ids: string[]) {
+  return run(async () => {
+    const { supabase } = await requireOwner();
+    const results = await Promise.all(
+      ids.slice(0, 200).map((id, i) => supabase.from("dashboard_cards").update({ sort_order: (i + 1) * 10 }).eq("id", id)),
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw new Error(failed.error.message);
+  });
+}
+
 function parseFilter(raw: string): CardFilter[] {
   if (!raw) return [];
   let parsed: unknown;
