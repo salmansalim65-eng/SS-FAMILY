@@ -3,6 +3,7 @@ import { CalendarEmbed } from "@/components/calendar-embed";
 import { CalendarEvents } from "@/components/calendar-events";
 import { FilesNotes } from "@/components/files-notes";
 import { Header } from "@/components/header";
+import { Matrix } from "@/components/matrix";
 import { Notes } from "@/components/notes";
 import { Replies } from "@/components/replies";
 import { Reports, type CardMeta, type ProjectApp } from "@/components/reports";
@@ -71,6 +72,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
 
         {/* OneDrive files and OneNote pages, read only. */}
         {screen !== "projects" && <FilesNotes />}
+
+        {/* Every company's heads side by side, each in its own currency. */}
+        {screen !== "day" && <Matrix />}
 
         {screen !== "day" && (
           <Reports
