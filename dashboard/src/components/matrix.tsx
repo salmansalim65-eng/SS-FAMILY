@@ -83,6 +83,8 @@ export function Matrix() {
     };
   }, [refresh]);
 
+  // The first row of a head (P&L this month) opens a group with a heavier line.
+  const groupStart = (i: number) => i > 0 && MATRIX_HEADS[i - 1].label !== MATRIX_HEADS[i].label;
   const byCompany = Object.fromEntries((columns ?? []).map((c) => [c.company, c]));
 
   return (
@@ -128,9 +130,21 @@ export function Matrix() {
             {MATRIX_HEADS.map((h, i) => (
               <tr key={h.key}>
                 <td
-                  className={`sticky left-0 z-10 whitespace-nowrap border-t border-line px-3 py-2 font-semibold ${i % 2 ? "bg-surface-2" : "bg-surface"}`}
+                  className={`sticky left-0 z-10 whitespace-nowrap px-3 py-2 font-semibold ${i % 2 ? "bg-surface-2" : "bg-surface"} ${
+                    groupStart(i) ? "border-t-2 border-fg/25" : "border-t border-line"
+                  }`}
                 >
-                  {h.label}
+                  {(groupStart(i) || !h.period) && <span>{h.label}</span>}
+                  {h.period && (
+                    <span
+                      className="ml-2 inline-block rounded-full px-2 text-[11px] font-semibold"
+                      style={{
+                        background: `color-mix(in srgb, ${h.period === "This month" ? "#0ea5e9" : "#64748b"} 20%, transparent)`,
+                      }}
+                    >
+                      {h.period}
+                    </span>
+                  )}
                 </td>
                 {MATRIX_COMPANIES.map((co) => {
                   const list = byCompany[co]?.cells?.[h.key] ?? [];
@@ -138,7 +152,9 @@ export function Matrix() {
                   return (
                     <td
                       key={co}
-                      className="whitespace-nowrap border-l border-t border-line px-3 py-2 text-right"
+                      className={`whitespace-nowrap border-l border-line px-3 py-2 text-right ${
+                        groupStart(i) ? "border-t-2 border-t-fg/25" : "border-t"
+                      }`}
                       style={{ background: `color-mix(in srgb, ${tint} ${i % 2 ? 11 : 6}%, var(--surface))` }}
                     >
                       {list.length ? (
@@ -155,8 +171,8 @@ export function Matrix() {
         </table>
       </div>
       <p className="text-xs text-muted">
-        Each company in its own currency. P&amp;L, Sale, Donation and Exp are financial year to date; the rest are
-        balances today. A dash means the company doesn&apos;t keep that head.
+        Each company in its own currency. P&amp;L, Sale, Donation and Exp show this month and the financial year to
+        date; the rest are balances today. A dash means the company doesn&apos;t keep that head.
       </p>
     </Section>
   );

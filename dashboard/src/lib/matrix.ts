@@ -8,13 +8,16 @@ export type { MatrixAmount, MatrixColumn };
 
 /**
  * VISTA has no home_dashboard_matrix function: its column is built from the
- * report-card functions it already has. A card's "Year TD" column is used
- * where it has one, else its main value.
+ * report-card functions it already has. A "…_ytd" head takes the card's
+ * "Year TD" column, a "…_month" head its "Current" column; a balance takes
+ * the card's main value.
  */
 const COMPOSED: Record<string, Record<string, string>> = {
   VISTA: {
-    pnl: "home_dashboard_vista_pnl",
-    sale: "home_dashboard_vista_sales",
+    pnl_month: "home_dashboard_vista_pnl",
+    pnl_ytd: "home_dashboard_vista_pnl",
+    sale_month: "home_dashboard_vista_sales",
+    sale_ytd: "home_dashboard_vista_sales",
     cash_bank: "home_dashboard_vista_cashbank",
     stock: "home_dashboard_vista_stock",
     orders: "home_dashboard_vista_pending_so",
@@ -58,13 +61,20 @@ async function composed(company: string, map: Record<string, string>) {
   const db = projectClient(company);
   const cells: Record<string, MatrixAmount[]> = {};
   const entries = Object.entries(map);
-  const settled = await Promise.allSettled(
-    entries.map(async ([, fn]) => {
-      const { data, error } = await db.rpc(fn, keyArgs(company)).abortSignal(AbortSignal.timeout(TIMEOUT_MS));
-      if (error) throw new Error(error.message);
-      return data;
-    }),
-  );
+  const calls = new Map<string, Promise<unknown>>();
+  const call = (fn: string) => {
+    if (!calls.has(fn)) {
+      calls.set(
+        fn,
+        Promise.resolve(db.rpc(fn, keyArgs(company)).abortSignal(AbortSignal.timeout(TIMEOUT_MS))).then(({ data, error }) => {
+          if (error) throw new Error(error.message);
+          return data;
+        }),
+      );
+    }
+    return calls.get(fn)!;
+  };
+  const settled = await Promise.allSettled(entries.map(([, fn]) => call(fn)));
   let ok = 0;
   settled.forEach((s, i) => {
     const head = entries[i][0];
@@ -78,8 +88,14 @@ async function composed(company: string, map: Record<string, string>) {
     }
     const obj = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
     const cols = Array.isArray(obj?.columns) ? (obj!.columns as Record<string, unknown>[]) : [];
-    const ytd = cols.find((c) => typeof c?.label === "string" && /year/i.test(c.label as string));
-    const v = num(ytd ? ytd.value : obj?.value);
+    const want = head.endsWith("_ytd") ? /year/i : head.endsWith("_month") ? /current|this month/i : null;
+    const col = want ? cols.find((c) => typeof c?.label === "string" && want.test(c.label as string)) : undefined;
+    // A period head with no matching column shows nothing rather than a figure for another period.
+    if (want && !col && !(head.endsWith("_month") && !cols.length)) {
+      cells[head] = [];
+      return;
+    }
+    const v = num(col ? col.value : obj?.value);
     cells[head] = v == null ? [] : [{ unit: unitOf(obj?.unit, UNIT_DEFAULT[company] ?? "Rs"), value: v }];
   });
   if (!ok) {
