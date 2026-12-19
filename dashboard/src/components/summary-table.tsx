@@ -16,7 +16,9 @@ const FLOW: SummaryRow[] = ["pnl", "sales", "expenses"];
 const YTD = /\b(ytd|year\s*t\.?\s*d|year to date|this year)\b/i;
 const CURRENT = /\b(current|this month|net \(this month\))\b/i;
 
-const fmt = (v: number | null | undefined, d?: CardDetail) => (v == null ? "—" : formatAmount(v, "compact", d?.unit));
+// Written exactly as the card writes it: its unit, its style (lakh / crore for Rs, full figures otherwise) and Dr / Cr.
+const fmt = (v: number | null | undefined, d?: CardDetail, suffix?: string) =>
+  v == null ? "—" : formatAmount(v, d?.style ?? "full", d?.unit, suffix);
 
 /** This month and year-to-date figures of a card, read from its columns, then its rows. */
 function figures(r: CardResult | undefined) {
@@ -30,8 +32,10 @@ function figures(r: CardResult | undefined) {
   return {
     current: cur?.value ?? r?.value ?? null,
     currentTone: cur?.tone ?? d?.tone,
+    currentSuffix: cur ? cur.suffix : d?.suffix,
     ytd: ytd?.value ?? null,
     ytdTone: ytd?.tone,
+    ytdSuffix: ytd?.suffix,
   };
 }
 
@@ -52,7 +56,7 @@ export function SummaryTable({
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
-      <table className="w-full min-w-[640px] border-collapse text-sm">
+      <table className="w-full min-w-[760px] border-collapse text-sm">
         <thead>
           <tr>
             <th rowSpan={2} className="sticky left-0 z-10 border-b border-r border-line bg-surface-2 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted">
@@ -100,7 +104,7 @@ export function SummaryTable({
                           const r = results[k.id];
                           return (
                             <Cell key={k.id} href={k.href} title={k.title} label={list.length > 1 ? k.title : undefined}>
-                              <span className={`font-semibold ${toneCls(r?.detail?.tone)}`}>{r?.error ? "—" : fmt(r?.value, r?.detail)}</span>
+                              <span className={`font-semibold ${toneCls(r?.detail?.tone)}`}>{r?.error ? "—" : fmt(r?.value, r?.detail, r?.detail?.suffix)}</span>
                             </Cell>
                           );
                         })}
@@ -113,12 +117,12 @@ export function SummaryTable({
                   return [
                     <td key={`${c.key}-c`} className="border-b border-r border-line px-2 py-2 text-center align-top tabular-nums" style={{ background: `color-mix(in srgb, ${c.accent} 7%, transparent)` }}>
                       <Cell href={k.href} title={`${k.title} — this month`}>
-                        <span className={`font-semibold ${toneCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail)}</span>
+                        <span className={`font-semibold ${toneCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
                       </Cell>
                     </td>,
                     <td key={`${c.key}-y`} className="border-b border-r border-line px-2 py-2 text-center align-top tabular-nums last:border-r-0">
                       <Cell href={k.href} title={`${k.title} — year to date`}>
-                        <span className={toneCls(f.ytdTone)}>{r?.error ? "—" : fmt(f.ytd, r?.detail)}</span>
+                        <span className={toneCls(f.ytdTone)}>{r?.error ? "—" : fmt(f.ytd, r?.detail, f.ytdSuffix)}</span>
                       </Cell>
                     </td>,
                   ];
