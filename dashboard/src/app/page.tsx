@@ -34,13 +34,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
   const appByKey: Record<string, ProjectApp> = Object.fromEntries(
     apps.map((a) => [projectKey(a.name), { name: a.name, icon: a.icon, color: a.color, url: a.url }]),
   );
-  const cardMeta: CardMeta[] = cards.map(({ id, project, title, link, format, higher_is_better }) => ({
+  const cardMeta: CardMeta[] = cards.map(({ id, project, title, link, format, higher_is_better, summary_row }) => ({
     id,
     project,
     title,
     link,
     format,
     higher_is_better,
+    summary_row: summary_row ?? null,
   }));
 
   return (

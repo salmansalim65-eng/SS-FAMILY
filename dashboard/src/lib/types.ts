@@ -38,7 +38,21 @@ export type DashboardCard = {
   sort_order: number;
   is_active: boolean;
   link: string | null; // path in the project's app, or a full URL
+  summary_row?: SummaryRow | null; // the line it fills in the across-companies table
 };
+
+/** Lines of the across-companies table, in order. */
+export const SUMMARY_ROWS = [
+  { key: "pnl", label: "Profit & loss", hint: "this month" },
+  { key: "sales", label: "Sales", hint: "this month" },
+  { key: "expenses", label: "Expenses", hint: "this month" },
+  { key: "cash_bank", label: "Cash & bank", hint: "today" },
+  { key: "receivables", label: "Customer balances", hint: "receivable" },
+  { key: "liabilities", label: "Liabilities", hint: "payable" },
+  { key: "orders", label: "Orders in hand", hint: "not invoiced" },
+  { key: "stock", label: "Stock", hint: "at cost" },
+] as const;
+export type SummaryRow = (typeof SUMMARY_ROWS)[number]["key"];
 
 /** What the browser gets back for one card. */
 /**

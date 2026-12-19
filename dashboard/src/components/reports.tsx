@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatAmount, formatValue, trend } from "@/lib/format";
-import type { CardFormat, CardResult } from "@/lib/types";
+import type { CardFormat, CardResult, SummaryRow } from "@/lib/types";
+import { SummaryTable } from "./summary-table";
 import { AppGlyph } from "./app-icon";
 import { Section } from "./section";
 import { onDashboardRefresh } from "@/lib/refresh-event";
@@ -16,6 +17,7 @@ export type CardMeta = {
   link: string | null;
   format: CardFormat;
   higher_is_better: boolean;
+  summary_row?: SummaryRow | null;
 };
 
 /** The icon a project's cards are grouped under, matched by project key. */
@@ -152,6 +154,22 @@ export function Reports({
     >
       {projects.length === 0 && <p className="text-sm text-muted">No report cards yet — add some in Settings.</p>}
       <div className="space-y-4">
+        <SummaryTable
+          companies={projects.map((p) => ({
+            key: p,
+            name: apps[p]?.name ?? p,
+            header: THEMES[p]?.header ?? color[p] ?? "var(--accent)",
+            accent: THEMES[p]?.accent ?? color[p] ?? "var(--accent)",
+          }))}
+          cards={cards.map((c) => ({
+            id: c.id,
+            project: c.project,
+            title: c.title,
+            summary_row: c.summary_row ?? null,
+            href: appLink(c.project, cardHref(c.link, apps[c.project]?.url)),
+          }))}
+          results={Object.fromEntries(projects.flatMap((p) => Object.entries(state[p]?.results ?? {})))}
+        />
         {projects.map((project) => {
           const ps = state[project];
           const app = apps[project];

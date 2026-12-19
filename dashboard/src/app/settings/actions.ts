@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { disconnectGoogle } from "@/lib/google";
 import { disconnectMicrosoft } from "@/lib/microsoft";
 import { requireOwner } from "@/lib/supabase/server";
-import type { CardFilter } from "@/lib/types";
+import { SUMMARY_ROWS, type CardFilter } from "@/lib/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -192,6 +192,12 @@ export async function saveCard(form: FormData) {
       sample_value: num(form, "sample_value"),
       sample_previous: num(form, "sample_previous"),
       higher_is_better: form.get("higher_is_better") === "on",
+      summary_row: (() => {
+        const v = str(form, "summary_row");
+        if (!v) return null;
+        if (!SUMMARY_ROWS.some((r) => r.key === v)) throw new Error("Unknown summary row");
+        return v;
+      })(),
       sort_order: num(form, "sort_order") ?? 100,
       is_active: form.get("is_active") === "on",
       link,
