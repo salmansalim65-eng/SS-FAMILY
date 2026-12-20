@@ -45,6 +45,9 @@ const STRIPS = [
   { key: "graphite", name: "Graphite", bg: "linear-gradient(90deg,#1f2937,#374151,#4b5563)" },
 ] as const;
 
+// SSA › Class Notes (the notebook of classes and their notes, written with Sara).
+const CLASS_NOTES_URL = "https://ssa-delta-one.vercel.app/class-notes";
+
 export function Header({
   showSettings = true,
   screen = "all",
@@ -96,6 +99,16 @@ export function Header({
 
   const controls = (
     <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+      <a
+        href={CLASS_NOTES_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Class shuru karein — SSA Class Notes"
+        className="flex h-9 min-w-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface text-sm hover:bg-surface-2 sm:px-3"
+      >
+        <span aria-hidden>📓</span>
+        <span className="hidden sm:inline">Class shuru karein</span>
+      </a>
       <InboxBell />
       <button type="button" onClick={refreshAll} aria-label="Refresh dashboard" title="Refresh everything" className={roundBtn}>
         <span aria-hidden className={spinning ? "animate-spin" : ""}>
