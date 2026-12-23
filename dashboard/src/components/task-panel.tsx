@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { applyTask, openAttachment, taskDetail } from "@/app/sstasks/actions";
 import type { SsTaskDetail, SsTaskOp } from "@/lib/sstasks";
+import { TaskFollowUpSection } from "./follow-ups";
 import { AssignByEmail } from "./invite";
 
 type Project = { id: string; name: string; workspace: string };
@@ -278,6 +279,8 @@ export function TaskPanel({
                 />
               </div>
             </div>
+
+            <TaskFollowUpSection taskId={d.id} done={d.done} />
 
             <div>
               <span className={label}>Notes</span>

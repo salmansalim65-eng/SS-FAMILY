@@ -2,6 +2,7 @@ import { SidebarLayout } from "@/components/app-sidebar";
 import { CalendarEmbed } from "@/components/calendar-embed";
 import { CalendarEvents } from "@/components/calendar-events";
 import { FilesNotes } from "@/components/files-notes";
+import { FollowUps } from "@/components/follow-ups";
 import { Header } from "@/components/header";
 import { Notes } from "@/components/notes";
 import { Replies } from "@/components/replies";
@@ -58,6 +59,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
             />
             {/* Tasks matter most: twice as wide; under the calendar and notes on tablets. */}
             <div className="min-w-0 md:order-last md:col-span-2 xl:order-none">
+              {/* Whom to ask about a task today, above the tasks. */}
+              <FollowUps />
               <SsTasks appUrl={SSTASKS_URL} />
             </div>
             {/* Messages still to answer (shared from WhatsApp), above the notes. */}
