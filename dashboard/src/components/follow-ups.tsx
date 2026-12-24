@@ -412,6 +412,15 @@ export function TaskFollowUpSection({ taskId, done }: { taskId: string; done: bo
             Kab poochna hai
             <input type="date" required value={form.on} onChange={(e) => setForm({ ...form, on: e.target.value })} className={`${field} mt-1 text-fg`} />
           </label>
+          {form.who && (
+            <p className="text-xs text-muted">
+              {!chosen?.erp
+                ? "Us din WhatsApp ka message tayyar milega, bhejna aap ko hai."
+                : form.on > today
+                  ? "Us din subah 8 baje ke qareeb ERP Alert khud chala jayega."
+                  : "Abhi poochna ho to save kar ke ERP Alert dabayein, warna kal subah khud chala jayega."}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setForm(null)} className="px-2 text-xs text-muted hover:text-fg">
               Cancel

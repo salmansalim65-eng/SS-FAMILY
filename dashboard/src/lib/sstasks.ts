@@ -330,3 +330,12 @@ export async function saveSsBucket(project: string, bucket: string, name: string
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(MIGRATION_HINT.test(error.message) ? "Bucket members and due dates start working after a Task Hub update." : error.message);
 }
+
+/** Emails SS has used before (his people in Task Hub and those he invited). */
+export async function loadKnownEmails(): Promise<{ email: string; name: string }[]> {
+  const { data, error } = await projectClient("SSTASKS")
+    .rpc("dashboard_known_emails", { p_key: dashboardKey() })
+    .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
+  if (error) return []; // only a help while typing
+  return data as { email: string; name: string }[];
+}

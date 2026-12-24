@@ -1,6 +1,6 @@
 "use server";
 
-import { openSsAttachment, applySsTask, cancelSsInvite, createSsBucket, saveSsBucket, moveSsBucket, placeSsTask, assignSsTask, assignSsTaskByEmail, createSsProject, createSsTask, deleteSsProject, deleteSsTask, editSsBucket, getSsProjectBoard, getSsProjectMembers, getSsTaskDetail, setSsProjectMember, shareSsProject, setSsTaskDone, updateSsTask, type AssignByEmailResult, type ShareResult, type SsBucketAction, type SsMemberAction, type SsProjectBoard, type SsProjectMembers, type SsTaskDetail, type SsTaskOp, type SsTaskPatch } from "@/lib/sstasks";
+import { openSsAttachment, applySsTask, cancelSsInvite, createSsBucket, saveSsBucket, moveSsBucket, placeSsTask, assignSsTask, assignSsTaskByEmail, createSsProject, createSsTask, deleteSsProject, deleteSsTask, editSsBucket, getSsProjectBoard, getSsProjectMembers, getSsTaskDetail, setSsProjectMember, shareSsProject, loadKnownEmails, setSsTaskDone, updateSsTask, type AssignByEmailResult, type ShareResult, type SsBucketAction, type SsMemberAction, type SsProjectBoard, type SsProjectMembers, type SsTaskDetail, type SsTaskOp, type SsTaskPatch } from "@/lib/sstasks";
 import { requireOwner } from "@/lib/supabase/server";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -365,4 +365,10 @@ export async function openAttachment(id: string): Promise<{ ok: true; url: strin
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Could not open the file." };
   }
+}
+
+/** The emails used before, offered while typing one. None until Task Hub has the update. */
+export async function knownEmails(): Promise<{ email: string; name: string }[]> {
+  await requireOwner();
+  return loadKnownEmails();
 }

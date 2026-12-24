@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ProjectBoard } from "@/components/project-board";
 import { AssignByEmail, InviteLink, type Msg } from "@/components/invite";
+import { EmailInput } from "@/components/known-emails";
 import { TaskPanel } from "@/components/task-panel";
 import { cancelInvite, addSsProject, addSsTask, assignTask, editSsTask, projectMembers, removeProject, removeTask, setProjectMember, shareProject, tickSsTask } from "@/app/sstasks/actions";
 import { FOLLOW_UP_EVENT, OPEN_TASK_EVENT } from "@/lib/follow-ups";
@@ -1995,7 +1996,7 @@ function ShareProject({ projects, appUrl, onChanged, onClose }: { projects: Proj
             </optgroup>
           ))}
         </select>
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email to share with…" className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm" />
+        <EmailInput value={email} onChange={setEmail} placeholder="Email to share with…" className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm" />
         <button type="submit" disabled={busy || !email.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
           {busy ? "Sharing…" : "Share"}
         </button>
@@ -2175,13 +2176,7 @@ function MembersPanel({
                   </select>
                 )}
                 <form onSubmit={addByEmail} className="flex gap-2">
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="…or add by email"
-                    className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm"
-                  />
+                  <EmailInput value={email} onChange={setEmail} placeholder="…or add by email" className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm" />
                   <button type="submit" disabled={busy || !email.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
                     Add
                   </button>

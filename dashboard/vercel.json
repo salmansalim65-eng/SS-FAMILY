@@ -3,5 +3,6 @@
   "framework": "nextjs",
   "installCommand": "npm ci",
   "buildCommand": "next build",
-  "outputDirectory": ".next"
+  "outputDirectory": ".next",
+  "crons": [{ "path": "/api/follow-ups/due", "schedule": "0 5 * * *" }]
 }
