@@ -58,7 +58,7 @@ function Actions({ f }: { f: FollowUp }) {
     changed();
   }
 
-  const message = followUpMessage(f.person, f.task);
+  const message = followUpMessage(f.task);
   return (
     <div className="mt-2 space-y-2">
       <div className="flex flex-wrap gap-1.5">
