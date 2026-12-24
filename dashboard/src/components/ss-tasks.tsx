@@ -6,6 +6,7 @@ import { ProjectBoard } from "@/components/project-board";
 import { AssignByEmail, InviteLink, type Msg } from "@/components/invite";
 import { TaskPanel } from "@/components/task-panel";
 import { cancelInvite, addSsProject, addSsTask, assignTask, editSsTask, projectMembers, removeProject, removeTask, setProjectMember, shareProject, tickSsTask } from "@/app/sstasks/actions";
+import { FOLLOW_UP_EVENT, OPEN_TASK_EVENT } from "@/lib/follow-ups";
 import { onDashboardRefresh } from "@/lib/refresh-event";
 import { addDays, zoneLabel, zoneToday } from "@/lib/time";
 import { useZone } from "@/lib/user-zone";
@@ -167,9 +168,21 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
       const sync = body.sync as { ran?: boolean; error?: string; errors?: string[] } | null;
       if (sync?.error) setSyncError(sync.error);
       else if (sync?.ran) setSyncError(sync.errors?.[0] ?? null);
+      // after a change here (a tick, a delete, a new title) the follow-ups may differ
+      if (now) window.dispatchEvent(new Event(FOLLOW_UP_EVENT));
     } catch (e) {
       setState((s) => (s.status === "ready" ? s : { status: "error", message: e instanceof Error ? e.message : "Could not load" }));
     }
+  }, []);
+
+  // A task clicked in "Aaj ke Follow-ups" opens its panel here.
+  useEffect(() => {
+    const open = (e: Event) => {
+      const id = (e as CustomEvent<unknown>).detail;
+      if (typeof id === "string") setOpenTask(id);
+    };
+    window.addEventListener(OPEN_TASK_EVENT, open);
+    return () => window.removeEventListener(OPEN_TASK_EVENT, open);
   }, []);
 
   useEffect(() => {
