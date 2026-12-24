@@ -68,7 +68,8 @@ export function sortFollowUps(items: FollowUp[], today: string) {
   };
 }
 
-export const followUpMessage = (person: string, task: string) => `Assalam o Alaikum ${person}, ${task} ka kya bana?`;
+// No name in it (SS, 24/12/2026): the same words suit everyone, family too.
+export const followUpMessage = (task: string) => `Assalam o Alaikum, ${task} ka kya bana?`;
 export const erpQuestion = (task: string) => `${task} ka kya bana?`;
 
 /**
