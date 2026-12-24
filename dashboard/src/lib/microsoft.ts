@@ -15,8 +15,8 @@ const MAX_LISTS = 10;
 /** Cookie holding the OAuth state between /api/microsoft/connect and the callback. */
 export const MICROSOFT_STATE_COOKIE = "microsoft_oauth_state";
 
-// Files.Read / Notes.Read: the Files & Notes panel (OneDrive and OneNote, read only).
-export const MICROSOFT_SCOPES = ["openid", "email", "offline_access", "User.Read", "Tasks.ReadWrite", "Files.Read", "Notes.Read"];
+// Microsoft To Do only (the OneDrive / OneNote panel was removed on 24/12/2026).
+export const MICROSOFT_SCOPES = ["openid", "email", "offline_access", "User.Read", "Tasks.ReadWrite"];
 
 /** Thrown when Microsoft no longer accepts the stored grant; the user must reconnect. */
 export class MicrosoftNotConnected extends Error {}

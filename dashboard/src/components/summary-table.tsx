@@ -41,6 +41,19 @@ function figures(r: CardResult | undefined) {
 
 const toneCls = (t?: "up" | "down") => (t === "up" ? "text-up" : t === "down" ? "text-down" : "");
 
+// Each line its own colour (SS, 24/12/2026), so the eye follows a line across the companies.
+const LINE_COLOUR: Record<SummaryRow, string> = {
+  pnl: "#6366f1",
+  sales: "#0ea5e9",
+  expenses: "#f59e0b",
+  cash_bank: "#14b8a6",
+  receivables: "#3b82f6",
+  liabilities: "#ec4899",
+  orders: "#8b5cf6",
+  stock: "#84cc16",
+};
+const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, var(--surface))`;
+
 export function SummaryTable({
   companies,
   cards,
@@ -54,19 +67,22 @@ export function SummaryTable({
   const lines = SUMMARY_ROWS.filter((row) => cards.some((k) => k.summary_row === row.key));
   if (!used.length || !lines.length) return null;
 
+  // a thicker line between companies; none after the last
+  const edge = (i: number) => (i < used.length - 1 ? "border-r-2 border-r-line" : "");
+
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
-      <table className="w-full min-w-[760px] border-collapse text-sm">
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-sm">
+      <table className="w-full border-separate border-spacing-0 text-xs leading-tight sm:text-[13px]">
         <thead>
           <tr>
-            <th rowSpan={2} className="sticky left-0 z-10 border-b border-r border-line bg-surface-2 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted">
+            <th rowSpan={2} className="sticky left-0 z-10 border-b border-line bg-surface-2 px-2.5 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide text-muted">
               All companies
             </th>
-            {used.map((c) => (
+            {used.map((c, i) => (
               <th
                 key={c.key}
                 colSpan={2}
-                className="border-b border-r border-white/30 px-3 py-1.5 text-center text-xs font-semibold uppercase tracking-wide text-white last:border-r-0"
+                className={`px-2 py-1 text-center text-[11px] font-semibold uppercase tracking-wide text-white ${edge(i)}`}
                 style={{ background: c.header }}
               >
                 {c.name}
@@ -74,32 +90,38 @@ export function SummaryTable({
             ))}
           </tr>
           <tr>
-            {used.map((c) => (
-              <SubHeads key={c.key} accent={c.accent} />
+            {used.map((c, i) => (
+              <SubHeads key={c.key} className={edge(i)} />
             ))}
           </tr>
         </thead>
         <tbody>
-          {lines.map((row, i) => {
+          {lines.map((row) => {
             const flow = FLOW.includes(row.key);
+            const colour = LINE_COLOUR[row.key];
+            const bg = tint(colour, 9);
+            const cell = "whitespace-nowrap border-b border-line px-1.5 py-1 text-center tabular-nums sm:px-2";
             return (
-              <tr key={row.key} className={i % 2 ? "bg-surface-2/60" : "bg-surface"}>
-                <th className={`sticky left-0 z-10 border-b border-r border-line px-3 py-2 text-left align-top font-medium ${i % 2 ? "bg-surface-2" : "bg-surface"}`}>
+              <tr key={row.key}>
+                <th
+                  className="sticky left-0 z-10 whitespace-nowrap border-b border-l-4 border-line px-2.5 py-1 text-left font-semibold"
+                  style={{ background: tint(colour, 16), borderLeftColor: colour, color: `color-mix(in srgb, ${colour} 70%, var(--fg))` }}
+                >
                   <span className="block">{row.label}</span>
-                  <span className="block text-[10px] font-normal text-muted">{row.hint}</span>
+                  <span className="block text-[10px] font-normal leading-none text-muted">{row.hint}</span>
                 </th>
-                {used.map((c) => {
+                {used.map((c, i) => {
                   const list = cards.filter((k) => k.project === c.key && k.summary_row === row.key);
                   if (!list.length) {
                     return (
-                      <td key={c.key} colSpan={2} className="border-b border-r border-line px-3 py-2 text-center text-muted last:border-r-0">
+                      <td key={c.key} colSpan={2} className={`${cell} text-muted ${edge(i)}`} style={{ background: bg }}>
                         ·
                       </td>
                     );
                   }
                   if (!flow) {
                     return (
-                      <td key={c.key} colSpan={2} className="border-b border-r border-line px-3 py-2 text-center align-top tabular-nums last:border-r-0">
+                      <td key={c.key} colSpan={2} className={`${cell} ${edge(i)}`} style={{ background: bg }}>
                         {list.map((k) => {
                           const r = results[k.id];
                           return (
@@ -115,12 +137,12 @@ export function SummaryTable({
                   const r = results[k.id];
                   const f = figures(r);
                   return [
-                    <td key={`${c.key}-c`} className="border-b border-r border-line px-2 py-2 text-center align-top tabular-nums" style={{ background: `color-mix(in srgb, ${c.accent} 7%, transparent)` }}>
+                    <td key={`${c.key}-c`} className={cell} style={{ background: bg }}>
                       <Cell href={k.href} title={`${k.title} — this month`}>
                         <span className={`font-semibold ${toneCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
                       </Cell>
                     </td>,
-                    <td key={`${c.key}-y`} className="border-b border-r border-line px-2 py-2 text-center align-top tabular-nums last:border-r-0">
+                    <td key={`${c.key}-y`} className={`${cell} text-muted ${edge(i)}`} style={{ background: bg }}>
                       <Cell href={k.href} title={`${k.title} — year to date`}>
                         <span className={toneCls(f.ytdTone)}>{r?.error ? "—" : fmt(f.ytd, r?.detail, f.ytdSuffix)}</span>
                       </Cell>
@@ -136,13 +158,13 @@ export function SummaryTable({
   );
 }
 
-function SubHeads({ accent }: { accent: string }) {
+function SubHeads({ className }: { className: string }) {
   return (
     <>
-      <th className="border-b border-r border-line px-2 py-1 text-center text-[10px] font-semibold uppercase tracking-wide" style={{ color: accent, background: `color-mix(in srgb, ${accent} 12%, var(--surface))` }}>
+      <th className="border-b border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-fg">
         Current
       </th>
-      <th className="border-b border-r border-line px-2 py-1 text-center text-[10px] font-semibold uppercase tracking-wide text-muted last:border-r-0" style={{ background: `color-mix(in srgb, ${accent} 6%, var(--surface))` }}>
+      <th className={`border-b border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted ${className}`}>
         YTD
       </th>
     </>

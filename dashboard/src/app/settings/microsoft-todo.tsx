@@ -4,7 +4,7 @@ import { disconnectMicrosoftTodo } from "./actions";
 import { Status, dangerBtn, primaryBtn, useAction } from "./ui";
 
 const RESULTS: Record<string, { ok: boolean; text: string }> = {
-  connected: { ok: true, text: "Microsoft connected (To Do, OneDrive and OneNote)." },
+  connected: { ok: true, text: "Microsoft To Do connected." },
   denied: { ok: false, text: "Microsoft access was not granted." },
   state_mismatch: { ok: false, text: "The sign-in expired or came from another tab. Try connecting again." },
   no_code: { ok: false, text: "Microsoft did not send a sign-in code. Try again." },

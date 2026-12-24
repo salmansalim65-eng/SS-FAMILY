@@ -52,7 +52,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <GoogleCalendarSettings connection={google} result={params.google} />
       </SettingsBlock>
 
-      <SettingsBlock id="todo" title="Microsoft" hint="OneDrive files and OneNote pages in the Files &amp; Notes panel (read only), and Microsoft To Do.">
+      <SettingsBlock id="todo" title="Microsoft" hint="Microsoft To Do.">
         <MicrosoftTodoSettings connection={microsoft} result={params.microsoft} />
       </SettingsBlock>
 
