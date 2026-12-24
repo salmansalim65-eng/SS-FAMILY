@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { assignTaskByEmail, cancelInvite } from "@/app/sstasks/actions";
+import { EmailInput } from "@/components/known-emails";
 
 // Task Hub invites shown on the dashboard: the join link for someone not in
 // Task Hub yet, and "Assign by email" (used in the task menu and the task panel).
@@ -80,7 +81,7 @@ export function AssignByEmail({ taskId, appUrl, onAssigned }: { taskId: string; 
   return (
     <div className="space-y-1.5">
       <form onSubmit={submit} className="flex gap-1">
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Assign by email…" className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs" />
+        <EmailInput value={email} onChange={setEmail} placeholder="Assign by email…" className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs" />
         <button type="submit" disabled={busy || !email.trim()} className="rounded-lg bg-accent px-2 text-xs font-medium text-white disabled:opacity-50">
           {busy ? "…" : "Assign"}
         </button>
