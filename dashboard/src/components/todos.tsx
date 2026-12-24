@@ -8,6 +8,7 @@ import { currentZone } from "@/lib/user-zone";
 import type { ListColor, NoteColor, TaskPriority, TodoList, TodoTask } from "@/lib/types";
 import { savedDictationLang, useDictation, type DictationLang } from "./dictation";
 import { onDashboardRefresh } from "@/lib/refresh-event";
+import { shortDate } from "@/lib/short-date";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const FOLDED_KEY = "dashboard.foldedLists";
@@ -36,7 +37,6 @@ const ymd = ({ y, m, d }: { y: number; m: number; d: number }) => `${y}-${pad(m)
 // Times and "today" in the zone chosen with the header clock.
 const nowHm = () => new Intl.DateTimeFormat("en-GB", { timeZone: currentZone(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 const localToday = () => zoneToday(currentZone());
-const dueFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 
 // Soft heading strips for lists; each list can pick its own (🎨), else they go in order.
 const LIST_COLORS: { key: ListColor; band: string; dot: string }[] = [
@@ -171,7 +171,7 @@ function clock(time: string) {
 
 /** The chip in front of a task: its due date (and time), red when past. */
 function dueLabel(due: string, time: string | null | undefined, dates: Dates, nowHm: string) {
-  const day = due === dates.today ? "Today" : due === dates.tomorrow ? "Tomorrow" : dueFmt.format(new Date(`${due}T00:00:00Z`));
+  const day = due === dates.today ? "Today" : due === dates.tomorrow ? "Tomorrow" : shortDate(due, dates.today);
   const text = time ? `${day} · ${clock(time)}` : day;
   const late = due < dates.today || (due === dates.today && !!time && time < nowHm);
   if (late) return { text, chip: "border-danger/40 bg-danger-soft text-danger" };
