@@ -41,19 +41,6 @@ function figures(r: CardResult | undefined) {
 
 const toneCls = (t?: "up" | "down") => (t === "up" ? "text-up" : t === "down" ? "text-down" : "");
 
-// Each line its own colour (SS, 24/12/2026), so the eye follows a line across the companies.
-const LINE_COLOUR: Record<SummaryRow, string> = {
-  pnl: "#6366f1",
-  sales: "#0ea5e9",
-  expenses: "#f59e0b",
-  cash_bank: "#14b8a6",
-  receivables: "#3b82f6",
-  liabilities: "#ec4899",
-  orders: "#8b5cf6",
-  stock: "#84cc16",
-};
-const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, var(--surface))`;
-
 export function SummaryTable({
   companies,
   cards,
@@ -96,17 +83,17 @@ export function SummaryTable({
           </tr>
         </thead>
         <tbody>
-          {lines.map((row) => {
+          {lines.map((row, n) => {
             const flow = FLOW.includes(row.key);
-            const colour = LINE_COLOUR[row.key];
-            const bg = tint(colour, 9);
-            const cell = "whitespace-nowrap border-b border-line px-1.5 py-1 text-center tabular-nums sm:px-2";
+            // calm (SS, 24/12/2026): no colour per line, a light stripe on every other line, and a firmer line
+            // where this month's figures end and today's balances begin
+            const zebra = n % 2 ? "bg-surface-2" : "bg-surface";
+            const firstBalance = !flow && n > 0 && FLOW.includes(lines[n - 1].key);
+            const top = firstBalance ? "border-t-2 border-t-line" : "";
+            const cell = `whitespace-nowrap border-b border-line px-1.5 py-1 text-center tabular-nums sm:px-2 ${zebra} ${top}`;
             return (
               <tr key={row.key}>
-                <th
-                  className="sticky left-0 z-10 whitespace-nowrap border-b border-l-4 border-line px-2.5 py-1 text-left font-semibold"
-                  style={{ background: tint(colour, 16), borderLeftColor: colour, color: `color-mix(in srgb, ${colour} 70%, var(--fg))` }}
-                >
+                <th className={`sticky left-0 z-10 whitespace-nowrap border-b border-line px-2.5 py-1 text-left font-medium ${zebra} ${top}`}>
                   <span className="block">{row.label}</span>
                   <span className="block text-[10px] font-normal leading-none text-muted">{row.hint}</span>
                 </th>
@@ -114,14 +101,14 @@ export function SummaryTable({
                   const list = cards.filter((k) => k.project === c.key && k.summary_row === row.key);
                   if (!list.length) {
                     return (
-                      <td key={c.key} colSpan={2} className={`${cell} text-muted ${edge(i)}`} style={{ background: bg }}>
+                      <td key={c.key} colSpan={2} className={`${cell} text-muted ${edge(i)}`}>
                         ·
                       </td>
                     );
                   }
                   if (!flow) {
                     return (
-                      <td key={c.key} colSpan={2} className={`${cell} ${edge(i)}`} style={{ background: bg }}>
+                      <td key={c.key} colSpan={2} className={`${cell} ${edge(i)}`}>
                         {list.map((k) => {
                           const r = results[k.id];
                           return (
@@ -137,12 +124,12 @@ export function SummaryTable({
                   const r = results[k.id];
                   const f = figures(r);
                   return [
-                    <td key={`${c.key}-c`} className={cell} style={{ background: bg }}>
+                    <td key={`${c.key}-c`} className={cell}>
                       <Cell href={k.href} title={`${k.title} — this month`}>
                         <span className={`font-semibold ${toneCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
                       </Cell>
                     </td>,
-                    <td key={`${c.key}-y`} className={`${cell} text-muted ${edge(i)}`} style={{ background: bg }}>
+                    <td key={`${c.key}-y`} className={`${cell} text-muted ${edge(i)}`}>
                       <Cell href={k.href} title={`${k.title} — year to date`}>
                         <span className={toneCls(f.ytdTone)}>{r?.error ? "—" : fmt(f.ytd, r?.detail, f.ytdSuffix)}</span>
                       </Cell>
