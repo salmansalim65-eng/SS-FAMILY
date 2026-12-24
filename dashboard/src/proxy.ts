@@ -2,10 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/auth/", "/privacy"];
-// The Share-menu landing page: it reads nothing, it only parks the shared text
-// in the browser and opens the dashboard (which then asks to sign in if needed).
 // Vercel calls the daily follow-up job without a sign-in (see app/api/follow-ups/due).
-const PUBLIC_EXACT = ["/share", "/api/follow-ups/due"];
+const PUBLIC_EXACT = ["/api/follow-ups/due"];
 
 function isAllowed(email: string | undefined) {
   if (!email) return false;
