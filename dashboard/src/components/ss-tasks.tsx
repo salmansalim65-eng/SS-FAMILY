@@ -12,6 +12,7 @@ import { onDashboardRefresh } from "@/lib/refresh-event";
 import { addDays, zoneLabel, zoneToday } from "@/lib/time";
 import { useZone } from "@/lib/user-zone";
 import type { CalendarEvent } from "@/lib/types";
+import { shortDate } from "@/lib/short-date";
 
 // Task Hub on the dashboard, Planner-style: the open tasks given to SS and
 // the ones SS gave to others, as a list or a board, grouped by project,
@@ -127,7 +128,15 @@ function dueGroup(due: string | null, today: string, week: string) {
   return "later";
 }
 
-const byDue = (a: Task, b: Task) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.title.localeCompare(b.title);
+/**
+ * Soonest first; tasks with no date next; tasks dated in a later year last, so a date two years away
+ * (a passport renewal) does not sit at the top of its group.
+ */
+function byDueFrom(today: string) {
+  const nextYear = `${Number(today.slice(0, 4)) + 1}-01-01`;
+  const rank = (t: Task) => (!t.due ? 1 : t.due >= nextYear ? 2 : 0);
+  return (a: Task, b: Task) => rank(a) - rank(b) || (a.due ?? "").localeCompare(b.due ?? "") || a.title.localeCompare(b.title);
+}
 
 export function SsTasks({ appUrl }: { appUrl: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
@@ -287,6 +296,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
   }, [tasks, prefs.tab, q, filters, todayS, weekS]);
 
   const groups: Group[] = useMemo(() => {
+    const byDue = byDueFrom(todayS);
     if (groupBy === "due") {
       return DUE_GROUPS.map((g) => ({
         key: g.key,
@@ -562,7 +572,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
   function dueChip(due: string | null) {
     if (!due) return null;
     const g = dueGroup(due, todayS, weekS);
-    const text = due === todayS ? "Today" : due === tomorrowS ? "Tomorrow" : dueFmt.format(new Date(`${due}T00:00:00Z`));
+    const text = due === todayS ? "Today" : due === tomorrowS ? "Tomorrow" : shortDate(due, todayS);
     const cls =
       g === "late"
         ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200"

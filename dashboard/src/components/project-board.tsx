@@ -7,6 +7,7 @@ import { TaskPanel } from "@/components/task-panel";
 import { zoneToday } from "@/lib/time";
 import { currentZone, useZone } from "@/lib/user-zone";
 import type { SsBoardTask, SsProjectBoard } from "@/lib/sstasks";
+import { shortDate } from "@/lib/short-date";
 
 type Project = { id: string; name: string; workspace: string };
 
@@ -292,7 +293,7 @@ export function ProjectBoard({
             {t.due && (
               <span className={`rounded-full px-1.5 py-0.5 ${late ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200" : "bg-surface-2"}`}>
                 {late ? "⚠ " : "📅 "}
-                {t.due === today ? "Today" : dueFmt.format(new Date(`${t.due}T00:00:00Z`))}
+                {t.due === today ? "Today" : shortDate(t.due, today)}
                 {t.time ? ` · ${t.time}` : ""}
               </span>
             )}
@@ -661,7 +662,7 @@ export function ProjectBoard({
                         title="Bucket due date"
                       >
                         {b.due < today ? "⚠ " : "📅 "}
-                        {dueFmt.format(new Date(`${b.due}T00:00:00Z`))}
+                        {shortDate(b.due, today)}
                       </span>
                     )}
                     {(b.members ?? []).length > 0 && (
