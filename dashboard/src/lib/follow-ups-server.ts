@@ -35,6 +35,32 @@ export async function askInErp(id: string) {
   // read again here: the browser does not choose who is alerted
   const f = (await loadFollowUps()).find((x) => x.id === id);
   if (!f) throw new Error("Follow-up not found.");
+  await alertInErp(f);
+}
+
+/**
+ * The daily job: everyone in the RMI ERP whose follow-up is due is alerted, once
+ * (Task Hub's 20261224120000_follow_ups_auto.sql). Returns how many did not go;
+ * those stay in "Aaj ke Follow-ups" and are tried again the next day.
+ */
+export async function askDueInErp(): Promise<number> {
+  const due = await call<FollowUp[]>("SSTASKS", "dashboard_follow_ups_claim", {});
+  const results = await Promise.all(
+    due.map(async (f) => {
+      try {
+        await alertInErp(f);
+        return true;
+      } catch (e) {
+        console.error(`Follow-up ${f.id}:`, e instanceof Error ? e.message : e);
+        await call<null>("SSTASKS", "dashboard_follow_up_release", { p_id: f.id }).catch(() => null);
+        return false;
+      }
+    }),
+  );
+  return results.filter((ok) => !ok).length;
+}
+
+async function alertInErp(f: FollowUp) {
   if (!f.erp || !f.email) throw new Error(`${f.person} is not on the RMI ERP. Use WhatsApp.`);
   const question = erpQuestion(f.task);
   const sent = await call<boolean>("RMI", "home_dashboard_follow_up_alert", {
@@ -45,7 +71,7 @@ export async function askInErp(id: string) {
   });
   if (!sent) throw new Error(`${f.person} has no RMI ERP login with ${f.email}, so no alert was sent.`);
   try {
-    await applyFollowUp(id, { op: "asked", channel: "erp", body: question });
+    await applyFollowUp(f.id, { op: "asked", channel: "erp", body: question });
   } catch (e) {
     // the page the alert opens needs this note
     throw new Error(`The alert was sent but could not be saved here; press ERP Alert again. (${e instanceof Error ? e.message : "Task Hub"})`);
