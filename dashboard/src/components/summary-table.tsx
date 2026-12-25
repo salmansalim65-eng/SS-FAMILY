@@ -14,6 +14,7 @@ type Company = { key: string; name: string; header: string; accent: string };
 
 const FLOW: SummaryRow[] = ["pnl", "sales", "expenses"];
 const YTD = /\b(ytd|year\s*t\.?\s*d|year to date|this year)\b/i;
+const LAST = /\b(last month|previous month|prev\.? month|last mo)\b/i;
 const CURRENT = /\b(current|this month|net \(this month\))\b/i;
 
 // Written exactly as the card writes it: its unit, its style (lakh / crore for Rs, full figures otherwise) and Dr / Cr.
@@ -29,7 +30,12 @@ function figures(r: CardResult | undefined) {
   // This month: the card's "Current" column if it has columns, else its big figure (cards show this month big).
   const cur = cols.find((c) => CURRENT.test(c.label));
   const ytd = pick(YTD);
+  // Last month: the card's "Last month" column, else the figure the card compares with (last month's).
+  const last = pick(LAST);
   return {
+    last: last ? last.value : r?.previous ?? null,
+    lastTone: last?.tone,
+    lastSuffix: last ? last.suffix : d?.suffix,
     current: cur?.value ?? r?.value ?? null,
     currentTone: cur?.tone ?? d?.tone,
     currentSuffix: cur ? cur.suffix : d?.suffix,
@@ -68,7 +74,7 @@ export function SummaryTable({
             {used.map((c, i) => (
               <th
                 key={c.key}
-                colSpan={2}
+                colSpan={3}
                 className={`px-2 py-1 text-center text-[11px] font-semibold uppercase tracking-wide text-white ${edge(i)}`}
                 style={{ background: c.header }}
               >
@@ -101,14 +107,14 @@ export function SummaryTable({
                   const list = cards.filter((k) => k.project === c.key && k.summary_row === row.key);
                   if (!list.length) {
                     return (
-                      <td key={c.key} colSpan={2} className={`${cell} text-muted`}>
+                      <td key={c.key} colSpan={3} className={`${cell} text-muted`}>
                         ·
                       </td>
                     );
                   }
                   if (!flow) {
                     return (
-                      <td key={c.key} colSpan={2} className={cell}>
+                      <td key={c.key} colSpan={3} className={cell}>
                         {list.map((k) => {
                           const r = results[k.id];
                           return (
@@ -124,6 +130,11 @@ export function SummaryTable({
                   const r = results[k.id];
                   const f = figures(r);
                   return [
+                    <td key={`${c.key}-l`} className={`${cell} text-muted`}>
+                      <Cell href={k.href} title={`${k.title} — last month`}>
+                        <span className={toneCls(f.lastTone)}>{r?.error ? "—" : fmt(f.last, r?.detail, f.lastSuffix)}</span>
+                      </Cell>
+                    </td>,
                     <td key={`${c.key}-c`} className={cell}>
                       <Cell href={k.href} title={`${k.title} — this month`}>
                         <span className={`font-semibold ${toneCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
@@ -148,6 +159,9 @@ export function SummaryTable({
 function SubHeads() {
   return (
     <>
+      <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted">
+        Last month
+      </th>
       <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-fg">
         Current
       </th>
