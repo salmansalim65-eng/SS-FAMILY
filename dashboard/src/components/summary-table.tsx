@@ -54,15 +54,15 @@ export function SummaryTable({
   const lines = SUMMARY_ROWS.filter((row) => cards.some((k) => k.summary_row === row.key));
   if (!used.length || !lines.length) return null;
 
-  // a thicker line between companies; none after the last
-  const edge = (i: number) => (i < used.length - 1 ? "border-r-2 border-r-line" : "");
+  // (SS, 25/12/2026) thin light lines between every column and row, so each figure sits in its own cell
+  const edge = (i: number) => (i < used.length - 1 ? "border-r border-r-white/40" : "");
 
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-sm">
       <table className="w-full border-separate border-spacing-0 text-xs leading-tight sm:text-[13px]">
         <thead>
           <tr>
-            <th rowSpan={2} className="sticky left-0 z-10 border-b border-line bg-surface-2 px-2.5 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <th rowSpan={2} className="sticky left-0 z-10 border-b border-r border-line bg-surface-2 px-2.5 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide text-muted">
               All companies
             </th>
             {used.map((c, i) => (
@@ -78,7 +78,7 @@ export function SummaryTable({
           </tr>
           <tr>
             {used.map((c, i) => (
-              <SubHeads key={c.key} className={edge(i)} />
+              <SubHeads key={c.key} />
             ))}
           </tr>
         </thead>
@@ -90,10 +90,10 @@ export function SummaryTable({
             const zebra = n % 2 ? "bg-surface-2" : "bg-surface";
             const firstBalance = !flow && n > 0 && FLOW.includes(lines[n - 1].key);
             const top = firstBalance ? "border-t-2 border-t-line" : "";
-            const cell = `whitespace-nowrap border-b border-line px-1.5 py-1 text-center tabular-nums sm:px-2 ${zebra} ${top}`;
+            const cell = `whitespace-nowrap border-b border-r border-line last:border-r-0 px-1.5 py-1 text-center tabular-nums sm:px-2 ${zebra} ${top}`;
             return (
               <tr key={row.key}>
-                <th className={`sticky left-0 z-10 whitespace-nowrap border-b border-line px-2.5 py-1 text-left font-medium ${zebra} ${top}`}>
+                <th className={`sticky left-0 z-10 whitespace-nowrap border-b border-r border-line px-2.5 py-1 text-left font-medium ${zebra} ${top}`}>
                   <span className="block">{row.label}</span>
                   <span className="block text-[10px] font-normal leading-none text-muted">{row.hint}</span>
                 </th>
@@ -101,14 +101,14 @@ export function SummaryTable({
                   const list = cards.filter((k) => k.project === c.key && k.summary_row === row.key);
                   if (!list.length) {
                     return (
-                      <td key={c.key} colSpan={2} className={`${cell} text-muted ${edge(i)}`}>
+                      <td key={c.key} colSpan={2} className={`${cell} text-muted`}>
                         ·
                       </td>
                     );
                   }
                   if (!flow) {
                     return (
-                      <td key={c.key} colSpan={2} className={`${cell} ${edge(i)}`}>
+                      <td key={c.key} colSpan={2} className={cell}>
                         {list.map((k) => {
                           const r = results[k.id];
                           return (
@@ -129,7 +129,7 @@ export function SummaryTable({
                         <span className={`font-semibold ${toneCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
                       </Cell>
                     </td>,
-                    <td key={`${c.key}-y`} className={`${cell} text-muted ${edge(i)}`}>
+                    <td key={`${c.key}-y`} className={`${cell} text-muted`}>
                       <Cell href={k.href} title={`${k.title} — year to date`}>
                         <span className={toneCls(f.ytdTone)}>{r?.error ? "—" : fmt(f.ytd, r?.detail, f.ytdSuffix)}</span>
                       </Cell>
@@ -145,13 +145,13 @@ export function SummaryTable({
   );
 }
 
-function SubHeads({ className }: { className: string }) {
+function SubHeads() {
   return (
     <>
-      <th className="border-b border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-fg">
+      <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-fg">
         Current
       </th>
-      <th className={`border-b border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted ${className}`}>
+      <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted last:border-r-0">
         YTD
       </th>
     </>
