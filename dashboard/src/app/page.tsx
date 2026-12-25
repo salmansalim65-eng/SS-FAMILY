@@ -12,6 +12,9 @@ import { requireOwner } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+// The projects part shows these first, in this order (SS, 25/12/2026); the rest follow the icon order.
+const PROJECT_ORDER = ["VISTA", "RMI", "MBL", "SSA"];
+
 export default async function Home({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
   // ?screen=day or ?screen=projects shows half the dashboard, for two monitors.
   const requested = (await searchParams).screen;
@@ -75,7 +78,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
             currency={settings.currency}
             color={color}
             apps={appByKey}
-            order={[...projects, ...personal].map((a) => projectKey(a.name))}
+            order={[...new Set([...PROJECT_ORDER, ...[...projects, ...personal].map((a) => projectKey(a.name))])]}
           />
         )}
       </main>
