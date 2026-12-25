@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { formatAmount } from "@/lib/format";
 import { SUMMARY_ROWS, type CardDetail, type CardResult, type SummaryRow } from "@/lib/types";
 
@@ -14,6 +15,22 @@ type Company = { key: string; name: string; header: string; accent: string };
 
 const FLOW: SummaryRow[] = ["pnl", "sales", "expenses"];
 const YTD = /\b(ytd|year\s*t\.?\s*d|year to date|this year)\b/i;
+// "Last month" only on wide screens (SS, 25/12/2026): from 1680px wide the table, with the sidebar, still fits;
+// on phones and small laptops the column is hidden and the table stays as before.
+const WIDE = "(min-width: 1680px)";
+
+/** True while the window is at least 1680px wide. */
+function useWide() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia(WIDE);
+    const on = () => setWide(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
+}
 const LAST = /\b(last month|previous month|prev\.? month|last mo)\b/i;
 const CURRENT = /\b(current|this month|net \(this month\))\b/i;
 
@@ -56,6 +73,8 @@ export function SummaryTable({
   cards: SummaryCard[];
   results: Record<string, CardResult | undefined>;
 }) {
+  const wide = useWide();
+  const span = wide ? 3 : 2;
   const used = companies.filter((c) => cards.some((k) => k.project === c.key && k.summary_row));
   const lines = SUMMARY_ROWS.filter((row) => cards.some((k) => k.summary_row === row.key));
   if (!used.length || !lines.length) return null;
@@ -74,7 +93,7 @@ export function SummaryTable({
             {used.map((c, i) => (
               <th
                 key={c.key}
-                colSpan={3}
+                colSpan={span}
                 className={`px-2 py-1 text-center text-[11px] font-semibold uppercase tracking-wide text-white ${edge(i)}`}
                 style={{ background: c.header }}
               >
@@ -84,7 +103,7 @@ export function SummaryTable({
           </tr>
           <tr>
             {used.map((c, i) => (
-              <SubHeads key={c.key} />
+              <SubHeads key={c.key} wide={wide} />
             ))}
           </tr>
         </thead>
@@ -107,14 +126,14 @@ export function SummaryTable({
                   const list = cards.filter((k) => k.project === c.key && k.summary_row === row.key);
                   if (!list.length) {
                     return (
-                      <td key={c.key} colSpan={3} className={`${cell} text-muted`}>
+                      <td key={c.key} colSpan={span} className={`${cell} text-muted`}>
                         ·
                       </td>
                     );
                   }
                   if (!flow) {
                     return (
-                      <td key={c.key} colSpan={3} className={cell}>
+                      <td key={c.key} colSpan={span} className={cell}>
                         {list.map((k) => {
                           const r = results[k.id];
                           return (
@@ -130,7 +149,7 @@ export function SummaryTable({
                   const r = results[k.id];
                   const f = figures(r);
                   return [
-                    <td key={`${c.key}-l`} className={`${cell} text-muted`}>
+                    wide && <td key={`${c.key}-l`} className={`${cell} text-muted`}>
                       <Cell href={k.href} title={`${k.title} — last month`}>
                         <span className={toneCls(f.lastTone)}>{r?.error ? "—" : fmt(f.last, r?.detail, f.lastSuffix)}</span>
                       </Cell>
@@ -156,12 +175,14 @@ export function SummaryTable({
   );
 }
 
-function SubHeads() {
+function SubHeads({ wide }: { wide: boolean }) {
   return (
     <>
-      <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted">
-        Last month
-      </th>
+      {wide && (
+        <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted">
+          Last month
+        </th>
+      )}
       <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-fg">
         Current
       </th>
