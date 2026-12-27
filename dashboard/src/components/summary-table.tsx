@@ -62,7 +62,16 @@ function figures(r: CardResult | undefined) {
   };
 }
 
-const toneCls = (t?: "up" | "down") => (t === "up" ? "text-up" : t === "down" ? "text-down" : "");
+// (SS, 27/12/2026) this month's figure green, every other figure black; a loss stays red.
+const currentCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-up");
+const plainCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-fg");
+
+// (SS, 27/12/2026) Cash & bank first, then Profit & loss, Sales, Expenses; the rest keep their order.
+const ROW_ORDER: SummaryRow[] = ["cash_bank", "pnl", "sales", "expenses"];
+const rowRank = (k: SummaryRow) => (ROW_ORDER.indexOf(k) + 1 || ROW_ORDER.length + 1);
+
+/** A light shade of the company's colour over its whole block of columns; a touch deeper on striped lines. */
+const shade = (c: Company, striped = false) => ({ background: `color-mix(in srgb, ${c.accent} ${striped ? 11 : 6}%, var(--surface))` });
 
 export function SummaryTable({
   companies,
@@ -76,7 +85,7 @@ export function SummaryTable({
   const wide = useWide();
   const span = wide ? 3 : 2;
   const used = companies.filter((c) => cards.some((k) => k.project === c.key && k.summary_row));
-  const lines = SUMMARY_ROWS.filter((row) => cards.some((k) => k.summary_row === row.key));
+  const lines = SUMMARY_ROWS.filter((row) => cards.some((k) => k.summary_row === row.key)).sort((a, b) => rowRank(a.key) - rowRank(b.key));
   if (!used.length || !lines.length) return null;
 
   // (SS, 25/12/2026) thin light lines between every column and row, so each figure sits in its own cell
@@ -102,8 +111,8 @@ export function SummaryTable({
             ))}
           </tr>
           <tr>
-            {used.map((c, i) => (
-              <SubHeads key={c.key} wide={wide} />
+            {used.map((c) => (
+              <SubHeads key={c.key} wide={wide} style={shade(c, true)} />
             ))}
           </tr>
         </thead>
@@ -113,32 +122,34 @@ export function SummaryTable({
             // calm (SS, 24/12/2026): no colour per line, a light stripe on every other line, and a firmer line
             // where this month's figures end and today's balances begin
             const zebra = n % 2 ? "bg-surface-2" : "bg-surface";
-            const firstBalance = !flow && n > 0 && FLOW.includes(lines[n - 1].key);
+            const striped = n % 2 === 1;
+            const firstBalance = n > 0 && flow !== FLOW.includes(lines[n - 1].key);
             const top = firstBalance ? "border-t-2 border-t-line" : "";
-            const cell = `whitespace-nowrap border-b border-r border-line last:border-r-0 px-1.5 py-1 text-center tabular-nums sm:px-2 ${zebra} ${top}`;
+            const cell = `whitespace-nowrap border-b border-r border-line last:border-r-0 px-1.5 py-1 text-center tabular-nums sm:px-2 ${top}`;
             return (
               <tr key={row.key}>
                 <th className={`sticky left-0 z-10 whitespace-nowrap border-b border-r border-line px-2.5 py-1 text-left font-medium ${zebra} ${top}`}>
                   <span className="block">{row.label}</span>
                   <span className="block text-[10px] font-normal leading-none text-muted">{row.hint}</span>
                 </th>
-                {used.map((c, i) => {
+                {used.map((c) => {
+                  const bg = shade(c, striped);
                   const list = cards.filter((k) => k.project === c.key && k.summary_row === row.key);
                   if (!list.length) {
                     return (
-                      <td key={c.key} colSpan={span} className={`${cell} text-muted`}>
+                      <td key={c.key} colSpan={span} className={`${cell} text-muted`} style={bg}>
                         ·
                       </td>
                     );
                   }
                   if (!flow) {
                     return (
-                      <td key={c.key} colSpan={span} className={cell}>
+                      <td key={c.key} colSpan={span} className={cell} style={bg}>
                         {list.map((k) => {
                           const r = results[k.id];
                           return (
                             <Cell key={k.id} href={k.href} title={k.title} label={list.length > 1 ? k.title : undefined}>
-                              <span className={`font-semibold ${toneCls(r?.detail?.tone)}`}>{r?.error ? "—" : fmt(r?.value, r?.detail, r?.detail?.suffix)}</span>
+                              <span className={`font-semibold ${plainCls(r?.detail?.tone)}`}>{r?.error ? "—" : fmt(r?.value, r?.detail, r?.detail?.suffix)}</span>
                             </Cell>
                           );
                         })}
@@ -149,19 +160,19 @@ export function SummaryTable({
                   const r = results[k.id];
                   const f = figures(r);
                   return [
-                    wide && <td key={`${c.key}-l`} className={`${cell} text-muted`}>
+                    wide && <td key={`${c.key}-l`} className={cell} style={bg}>
                       <Cell href={k.href} title={`${k.title} — last month`}>
-                        <span className={toneCls(f.lastTone)}>{r?.error ? "—" : fmt(f.last, r?.detail, f.lastSuffix)}</span>
+                        <span className={plainCls(f.lastTone)}>{r?.error ? "—" : fmt(f.last, r?.detail, f.lastSuffix)}</span>
                       </Cell>
                     </td>,
-                    <td key={`${c.key}-c`} className={cell}>
+                    <td key={`${c.key}-c`} className={cell} style={bg}>
                       <Cell href={k.href} title={`${k.title} — this month`}>
-                        <span className={`font-semibold ${toneCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
+                        <span className={`font-semibold ${currentCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
                       </Cell>
                     </td>,
-                    <td key={`${c.key}-y`} className={`${cell} text-muted`}>
+                    <td key={`${c.key}-y`} className={cell} style={bg}>
                       <Cell href={k.href} title={`${k.title} — year to date`}>
-                        <span className={toneCls(f.ytdTone)}>{r?.error ? "—" : fmt(f.ytd, r?.detail, f.ytdSuffix)}</span>
+                        <span className={plainCls(f.ytdTone)}>{r?.error ? "—" : fmt(f.ytd, r?.detail, f.ytdSuffix)}</span>
                       </Cell>
                     </td>,
                   ];
@@ -175,18 +186,18 @@ export function SummaryTable({
   );
 }
 
-function SubHeads({ wide }: { wide: boolean }) {
+function SubHeads({ wide, style }: { wide: boolean; style: React.CSSProperties }) {
   return (
     <>
       {wide && (
-        <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted">
+        <th style={style} className="border-b border-r border-line px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted">
           Last month
         </th>
       )}
-      <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-fg">
+      <th style={style} className="border-b border-r border-line px-2 py-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-fg">
         Current
       </th>
-      <th className="border-b border-r border-line bg-surface-2 px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted last:border-r-0">
+      <th style={style} className="border-b border-r border-line px-2 py-0.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted last:border-r-0">
         YTD
       </th>
     </>
