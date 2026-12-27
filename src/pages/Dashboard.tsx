@@ -136,7 +136,7 @@ export function DashboardPage() {
   const dinners = guests.filter((g) => g.guest_type === 'dinner')
   const people = (list: Guest[]) => {
     const n = list.reduce((sum, g) => sum + g.total_guests, 0)
-    return `${n} ${n === 1 ? 'person' : 'people'} · next 7 days`
+    return `${n} ${n === 1 ? 'person' : 'people'}`
   }
 
   const firstName = profile?.name?.split(' ')[0] ?? 'there'
@@ -159,7 +159,7 @@ export function DashboardPage() {
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatCard
           icon="🏠"
-          label="Staying guests"
+          label="Staying · 7 days"
           value={staying.length}
           sub={people(staying)}
           tone="blue"
@@ -167,7 +167,7 @@ export function DashboardPage() {
         />
         <StatCard
           icon="🌙"
-          label="Dinner guests"
+          label="Dinner · 7 days"
           value={dinners.length}
           sub={people(dinners)}
           tone="yellow"
