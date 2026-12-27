@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { addDays, format } from 'date-fns'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -14,6 +15,7 @@ import {
   priorityTone,
   qty,
   titleCase,
+  todayISO,
 } from '../lib/format'
 import { Avatar, Badge, Button, Card, EmptyState, SectionHeader, Spinner, StatCard } from '../components/ui'
 import type { ConsolidatedItem, DashboardStats, Guest, MenuItem, Task } from '../lib/types'
@@ -33,16 +35,17 @@ export function DashboardPage() {
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [shopping, setShopping] = useState<ConsolidatedItem[]>([])
+  const [menuCounts, setMenuCounts] = useState({ active: 0, draft: 0, cost: 0 })
+  const [tasksDueSoon, setTasksDueSoon] = useState(0)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
     setLoading(true)
 
-    const in7Days = new Date()
-    in7Days.setDate(in7Days.getDate() + 7)
-    const today = new Date().toISOString().slice(0, 10)
-    const weekEnd = in7Days.toISOString().slice(0, 10)
+    const today = todayISO()
+    const weekEnd = format(addDays(new Date(), 7), 'yyyy-MM-dd')
+    const soon = format(addDays(new Date(), 2), 'yyyy-MM-dd')
 
     Promise.all([
       supabase.rpc('dashboard_stats'),
@@ -70,7 +73,14 @@ export function DashboardPage() {
         .eq('status', 'pending')
         .order('category')
         .limit(8),
-    ]).then(([statRes, guestRes, menuRes, taskRes, shopRes]) => {
+      supabase.from('menu_items').select('status, cost').neq('status', 'rejected'),
+      supabase
+        .from('tasks')
+        .select('id', { count: 'exact', head: true })
+        .neq('status', 'completed')
+        .gte('due_date', today)
+        .lte('due_date', soon),
+    ]).then(([statRes, guestRes, menuRes, taskRes, shopRes, menuCountRes, dueSoonRes]) => {
       if (!active) return
       if (statRes.error) toast.error(errorMessage(statRes.error))
       setStats(statRes.data as DashboardStats | null)
@@ -80,6 +90,13 @@ export function DashboardPage() {
       setMenu((menuRes.data ?? []) as unknown as MenuItem[])
       setTasks((taskRes.data ?? []) as Task[])
       setShopping((shopRes.data ?? []) as ConsolidatedItem[])
+      const dishes = (menuCountRes.data ?? []) as Pick<MenuItem, 'status' | 'cost'>[]
+      setMenuCounts({
+        active: dishes.filter((d) => ['draft', 'approved', 'in_progress'].includes(d.status)).length,
+        draft: dishes.filter((d) => d.status === 'draft').length,
+        cost: dishes.reduce((sum, d) => sum + Number(d.cost ?? 0), 0),
+      })
+      setTasksDueSoon(dueSoonRes.count ?? 0)
       setLoading(false)
     })
 
@@ -114,6 +131,14 @@ export function DashboardPage() {
 
   if (loading) return <Spinner label="Loading your dashboard" />
 
+  // Counted from the list shown below, so a card and the list always agree.
+  const staying = guests.filter((g) => g.guest_type === 'staying')
+  const dinners = guests.filter((g) => g.guest_type === 'dinner')
+  const people = (list: Guest[]) => {
+    const n = list.reduce((sum, g) => sum + g.total_guests, 0)
+    return `${n} ${n === 1 ? 'person' : 'people'} · next 7 days`
+  }
+
   const firstName = profile?.name?.split(' ')[0] ?? 'there'
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
@@ -131,31 +156,39 @@ export function DashboardPage() {
       </header>
 
       {/* ------------------------------------------------------- quick stats */}
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatCard
-          icon="🧳"
-          label="Guests next 7 days"
-          value={stats?.upcoming_guests ?? 0}
-          sub={`${stats?.total_guest_heads ?? 0} people staying`}
+          icon="🏠"
+          label="Staying guests"
+          value={staying.length}
+          sub={people(staying)}
           tone="blue"
+          onClick={() => navigate('/guests')}
+        />
+        <StatCard
+          icon="🌙"
+          label="Dinner guests"
+          value={dinners.length}
+          sub={people(dinners)}
+          tone="yellow"
           onClick={() => navigate('/guests')}
         />
         <StatCard
           icon="🍽️"
           label="Menu items active"
-          value={(stats?.menu_draft ?? 0) + (stats?.menu_approved ?? 0)}
-          sub={`${stats?.menu_draft ?? 0} awaiting approval`}
-          tone={stats?.menu_draft ? 'yellow' : 'gray'}
+          value={menuCounts.active}
+          sub={`${menuCounts.draft} awaiting approval`}
+          tone={menuCounts.draft ? 'yellow' : 'gray'}
           onClick={() => navigate('/menu')}
         />
         <StatCard
           icon="✅"
           label="Tasks pending"
-          value={stats?.tasks_pending ?? 0}
+          value={stats?.tasks_open ?? 0}
           sub={
             stats?.tasks_overdue
               ? `${stats.tasks_overdue} overdue`
-              : `${stats?.tasks_due_soon ?? 0} due soon`
+              : `${tasksDueSoon} due soon`
           }
           tone={stats?.tasks_overdue ? 'red' : 'green'}
           onClick={() => navigate('/tasks')}
@@ -164,7 +197,7 @@ export function DashboardPage() {
           icon="🛒"
           label="Items to buy"
           value={stats?.shopping_pending ?? 0}
-          sub={`Meals budgeted ${money(stats?.menu_cost ?? 0)}`}
+          sub={`Meals budgeted ${money(menuCounts.cost)}`}
           tone="purple"
           onClick={() => navigate('/shopping')}
         />
