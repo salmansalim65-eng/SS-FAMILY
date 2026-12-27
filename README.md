@@ -243,7 +243,8 @@ a retry or a double run is harmless.
 
 The **Reminders** page is for anything else (medicine, a bill, a call): a date, a time
 and an optional repeat. `send_due_reminders()` runs every minute (`ss-family-reminders`)
-and notifies every head and member, in the app and on their phones.
+and notifies whoever made the reminder plus the people they picked, in the app and on
+their phones. Only those people see it, and only its maker can change it.
 
 Check the schedule and the last few runs with:
 
