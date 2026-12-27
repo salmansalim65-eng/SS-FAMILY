@@ -69,7 +69,7 @@ const plainCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-fg")
 
 // (SS, 27/12/2026) Cash & bank also shows each bank and cash account under the total, where the card sends them
 // (its `accounts`, else its rows).
-const SPLIT = new Set(["SSA:cash_bank", "VISTA:cash_bank", "MBL:cash_bank"]);
+const SPLIT = new Set(["SSA:cash_bank", "VISTA:cash_bank", "MBL:cash_bank", "RMI:cash_bank"]);
 const accountsOf = (d?: CardDetail) => d?.accounts ?? d?.rows ?? [];
 
 // (SS, 27/12/2026) Cash & bank, Profit & loss, Sales, then the balances, and Expenses as the very last line.
