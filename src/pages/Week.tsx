@@ -149,7 +149,7 @@ export function WeekPage() {
       {loading ? (
         <Spinner label="Loading the week" />
       ) : (
-        <div className="grid items-start gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
           {days.map((day) => {
             const visits = guests.map((g) => ({ id: g.id, line: guestLine(g, day) })).filter((v) => v.line)
             const food = dishes

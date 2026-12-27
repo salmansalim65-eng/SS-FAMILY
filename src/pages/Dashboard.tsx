@@ -28,6 +28,34 @@ const TASKS_PER_DAY = 5
 const lastDay = (g: Guest) =>
   g.guest_type === 'staying' ? (g.departure_date ?? g.arrival_date) : g.arrival_date
 
+const NAMES_PER_CARD = 4
+
+/** Who a guest card is counting, with the day and date of each visit. */
+function GuestNames({ guests }: { guests: Guest[] }) {
+  if (guests.length === 0) return null
+  const day = (value: string) => fmtDate(value, 'EEE dd MMM')
+  return (
+    <span className="mt-3 block w-full space-y-2 border-t border-sand-100 pt-2">
+      {guests.slice(0, NAMES_PER_CARD).map((g) => (
+        <span key={g.id} className="block">
+          <span className="block break-words text-xs font-bold text-slate-800">
+            <bdi>{g.name}</bdi>
+          </span>
+          <span className="block text-[11px] font-medium text-slate-500">
+            {day(g.arrival_date)}
+            {lastDay(g) !== g.arrival_date && ` – ${day(lastDay(g))}`}
+          </span>
+        </span>
+      ))}
+      {guests.length > NAMES_PER_CARD && (
+        <span className="block text-[11px] font-semibold text-palm-700">
+          + {guests.length - NAMES_PER_CARD} more
+        </span>
+      )}
+    </span>
+  )
+}
+
 export function DashboardPage() {
   const { profile, isHead } = useAuth()
   const toast = useToast()
@@ -220,7 +248,9 @@ export function DashboardPage() {
           sub={people(staying)}
           tone="blue"
           onClick={() => navigate('/guests')}
-        />
+        >
+          <GuestNames guests={staying} />
+        </StatCard>
         <StatCard
           icon="🌙"
           label="Dinner · 7 days"
@@ -228,7 +258,9 @@ export function DashboardPage() {
           sub={people(dinners)}
           tone="yellow"
           onClick={() => navigate('/guests')}
-        />
+        >
+          <GuestNames guests={dinners} />
+        </StatCard>
         <StatCard
           icon="✅"
           label="Tasks pending"
@@ -260,7 +292,7 @@ export function DashboardPage() {
       </div>
 
       {/* ------------------------------------------------- today and tomorrow */}
-      <div className="mb-6 grid gap-3 lg:grid-cols-2">
+      <div className="mb-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
         {dayPlans.map((day) => (
           <Card key={day.label} accent={day.label === 'Today' ? 'bg-palm-500' : 'bg-sky-400'} className="p-4 pl-5">
             <h2 className="mb-2 flex items-baseline justify-between gap-2 font-bold text-slate-800">
@@ -327,7 +359,7 @@ export function DashboardPage() {
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* --------------------------------------------------------- guests */}
         <section>
           <SectionHeader

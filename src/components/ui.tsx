@@ -314,6 +314,7 @@ export function StatCard({
   icon,
   tone = 'gray',
   onClick,
+  children,
 }: {
   label: string
   value: string | number
@@ -321,15 +322,18 @@ export function StatCard({
   icon: string
   tone?: Tone
   onClick?: () => void
+  /** Shown under the figure, across the whole card. */
+  children?: ReactNode
 }) {
   const Wrapper = onClick ? 'button' : 'div'
   return (
     <Wrapper
       onClick={onClick}
-      className={`card flex items-center gap-3 p-4 text-left transition ${
+      className={`card flex min-w-0 flex-col justify-start p-4 text-left transition ${
         onClick ? 'hover:-translate-y-0.5 hover:shadow-md' : ''
       }`}
     >
+      <span className="flex w-full items-center gap-3">
       <span
         className={`flex h-11 w-11 flex-none items-center justify-center rounded-xl text-xl ring-1 ring-inset ${TONE_CLASSES[tone]}`}
         aria-hidden
@@ -341,6 +345,8 @@ export function StatCard({
         <span className="block truncate text-xs font-medium text-slate-500">{label}</span>
         {sub && <span className="block truncate text-[11px] text-slate-400">{sub}</span>}
       </span>
+      </span>
+      {children}
     </Wrapper>
   )
 }
