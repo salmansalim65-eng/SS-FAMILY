@@ -119,6 +119,10 @@ function cardDetail(obj: Record<string, unknown>): CardDetail | undefined {
         plain: r?.plain === true || undefined,
       }))
     : undefined;
+  // Each bank / cash account, for the all-companies table (a card may send it next to its rows).
+  const accounts = Array.isArray(obj.accounts)
+    ? obj.accounts.slice(0, 12).map((r: Record<string, unknown>) => ({ label: text(r?.label) ?? "", value: num(r?.value), suffix: text(r?.suffix, 8) }))
+    : undefined;
   const columns = Array.isArray(obj.columns)
     ? obj.columns.slice(0, 4).map((c: Record<string, unknown>) => ({
         label: text(c?.label, 20) ?? "",
@@ -137,6 +141,7 @@ function cardDetail(obj: Record<string, unknown>): CardDetail | undefined {
     progress: progress == null ? undefined : Math.min(100, Math.max(0, progress)),
     note: text(obj.note, 120),
     columns: columns?.length ? columns : undefined,
+    accounts: accounts?.length ? accounts : undefined,
   };
   return Object.values(detail).some((v) => v !== undefined) ? detail : undefined;
 }

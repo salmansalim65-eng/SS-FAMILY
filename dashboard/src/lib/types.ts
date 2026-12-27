@@ -67,6 +67,8 @@ export type CardDetail = {
   tone?: "up" | "down"; // colours the main value
   // A row may carry its own unit when it is in another currency than the card.
   rows?: { label: string; value: number | null; suffix?: string; unit?: string; tone?: "up" | "down"; plain?: boolean }[];
+  /** Each bank / cash account with its balance (all-companies table, Cash & bank). */
+  accounts?: { label: string; value: number | null; suffix?: string }[];
   progress?: number; // 0–100
   note?: string;
   // Side-by-side figures in place of the one big number, e.g. Last month | Current | Year TD.
