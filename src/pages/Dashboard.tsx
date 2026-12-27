@@ -285,7 +285,7 @@ export function DashboardPage() {
                         </p>
                       )}
                     </div>
-                    {!task.assigned_to && (
+                    {isHead && !task.assigned_to && (
                       <select
                         aria-label={`Give "${task.title}" to`}
                         value=""
@@ -380,7 +380,7 @@ export function DashboardPage() {
                             {plan.done} of {plan.total} tasks done
                           </span>
                           {plan.unassigned > 0 && (
-                            <Link to="/tasks" className="font-semibold text-amber-700 hover:underline">
+                            <Link to="/tasks?show=nobody" className="font-semibold text-amber-700 hover:underline">
                               ⚠️ {plan.unassigned} given to nobody
                             </Link>
                           )}

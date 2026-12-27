@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -34,7 +35,7 @@ import type { Guest, Priority, Task, TaskStatus } from '../lib/types'
 
 const SELECT = '*, assignee:users!tasks_assigned_to_fkey(id, name), guest:guests(id, name)'
 
-type Scope = 'mine' | 'open' | 'overdue' | 'all'
+type Scope = 'mine' | 'open' | 'nobody' | 'overdue' | 'all'
 type Mode = 'tasks' | 'chores'
 
 const EMPTY = {
@@ -50,15 +51,22 @@ const EMPTY = {
 export function TasksPage() {
   const { profile, isHead, isDriver } = useAuth()
   const toast = useToast()
-  const { cooks } = useUsers()
+  const { users, cooks } = useUsers()
+  const [params] = useSearchParams()
   const [tick, reload] = useReload()
 
   const [tasks, setTasks] = useState<Task[]>([])
   const [guests, setGuests] = useState<Guest[]>([])
   const [loading, setLoading] = useState(true)
-  const [scope, setScope] = useState<Scope>('open')
+  const [scope, setScope] = useState<Scope>(
+    params.get('show') === 'nobody' ? 'nobody' : 'open',
+  )
   const [mode, setMode] = useState<Mode>('tasks')
   const [search, setSearch] = useState('')
+
+  /** Task ids ticked to be given out together; null when not giving. */
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const [giveTo, setGiveTo] = useState('')
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Task | null>(null)
@@ -96,6 +104,7 @@ export function TasksPage() {
       .filter((task) => {
         if (scope === 'mine' && task.assigned_to !== profile?.id) return false
         if (scope === 'open' && task.status === 'completed') return false
+        if (scope === 'nobody' && (task.assigned_to || task.status === 'completed')) return false
         if (scope === 'overdue') {
           const days = daysFromToday(task.due_date)
           if (task.status === 'completed' || days === null || days >= 0) return false
@@ -122,6 +131,7 @@ export function TasksPage() {
     () => ({
       mine: tasks.filter((t) => t.assigned_to === profile?.id && t.status !== 'completed').length,
       open: tasks.filter((t) => t.status !== 'completed').length,
+      nobody: tasks.filter((t) => !t.assigned_to && t.status !== 'completed').length,
       overdue: tasks.filter(
         (t) => t.status !== 'completed' && (daysFromToday(t.due_date) ?? 99) < 0,
       ).length,
@@ -129,6 +139,35 @@ export function TasksPage() {
     }),
     [tasks, profile],
   )
+
+  // Only what is on screen can be ticked, so nothing hidden is given away.
+  const givable = visible.filter((t) => t.status !== 'completed')
+  const chosen = givable.filter((t) => picked?.includes(t.id))
+
+  const startGiving = () => {
+    setGiveTo('')
+    setPicked([])
+  }
+
+  const togglePicked = (id: string) =>
+    setPicked((p) => (p?.includes(id) ? p.filter((x) => x !== id) : [...(p ?? []), id]))
+
+  const give = async () => {
+    setBusy(true)
+    const { data, error } = await supabase.rpc('give_tasks', {
+      p_tasks: chosen.map((t) => t.id),
+      p_user: giveTo,
+    })
+    setBusy(false)
+    if (error) {
+      toast.error(errorMessage(error))
+      return
+    }
+    const name = users.find((u) => u.id === giveTo)?.name ?? 'them'
+    toast.success(`${data} ${data === 1 ? 'task' : 'tasks'} given to ${name}.`)
+    startGiving()
+    reload()
+  }
 
   const openCreate = () => {
     setEditing(null)
@@ -226,7 +265,16 @@ export function TasksPage() {
             )}
           </p>
         </div>
-        {isHead && <Button onClick={openCreate}>+ New task</Button>}
+        {isHead && mode === 'tasks' && (
+          <div className="flex gap-2">
+            {counts.open > 0 && (
+              <Button variant="secondary" onClick={() => (picked ? setPicked(null) : startGiving())}>
+                {picked ? 'Cancel' : '👥 Give tasks'}
+              </Button>
+            )}
+            {!picked && <Button onClick={openCreate}>+ New task</Button>}
+          </div>
+        )}
       </header>
 
       {!isDriver && (
@@ -258,6 +306,7 @@ export function TasksPage() {
             [
               ['mine', 'My tasks'],
               ['open', 'Open'],
+              ...(isHead ? [['nobody', 'Given to nobody']] : []),
               ['overdue', 'Overdue'],
               ['all', 'All'],
             ] as [Scope, string][]
@@ -297,6 +346,60 @@ export function TasksPage() {
           }
           action={isHead ? <Button onClick={openCreate}>+ New task</Button> : undefined}
         />
+      ) : picked ? (
+        <>
+          <label className="mb-3 flex cursor-pointer items-center gap-3 px-4 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-palm-600"
+              checked={givable.length > 0 && chosen.length === givable.length}
+              onChange={(e) => setPicked(e.target.checked ? givable.map((t) => t.id) : [])}
+            />
+            Select all {givable.length}
+          </label>
+          <Card className="divide-y divide-sand-100">
+            {givable.map((task) => (
+              <label key={task.id} className="flex cursor-pointer items-center gap-3 px-4 py-3">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 flex-none accent-palm-600"
+                  checked={picked.includes(task.id)}
+                  onChange={() => togglePicked(task.id)}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-sm font-semibold text-slate-800">{task.title}</span>
+                  <span className="text-xs text-slate-500">
+                    {task.due_date ? fmtDate(task.due_date, 'EEE dd MMM') : 'No date'} ·{' '}
+                    {task.assignee?.name ?? 'Nobody yet'}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </Card>
+          <div className="sticky bottom-20 z-30 mt-4 flex items-center gap-2 rounded-2xl bg-white p-3 shadow-lg ring-1 ring-sand-200 lg:bottom-4">
+            <Select
+              aria-label="Give the selected tasks to"
+              value={giveTo}
+              onChange={(e) => setGiveTo(e.target.value)}
+              className="min-w-0 flex-1"
+            >
+              <option value="">Give to…</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+            <Button
+              onClick={() => void give()}
+              loading={busy}
+              disabled={!giveTo || chosen.length === 0}
+              className="flex-none"
+            >
+              Give {chosen.length}
+            </Button>
+          </div>
+        </>
       ) : (
         <div className="space-y-3">
           {visible.map((task) => (
