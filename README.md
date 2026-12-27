@@ -112,10 +112,16 @@ one notification per basket, not per item     1
 ### 1 · A guest is added
 
 Head or member fills in the guest form → the row is saved → a trigger notifies every
-family member → the dashboard starts counting down. On save the app also asks the
-`google-calendar` edge function to create an all-day event with a reminder **3 days
-before arrival**. If Google is not connected, each guest card still offers a one-click
-**Add to Calendar** link and an **.ics** download that carries the same 3-day alarm.
+family member → the dashboard starts counting down. Within
+3 minutes the visit is in the Google **Guest calendar** with a reminder **3 days before
+arrival**, and an entry made in that calendar becomes a guest here (one person, until
+someone enters the real count). Edits and removals in the app follow into Google; edits in
+Google follow into the app. Entries that may not be visits (weddings, exits), and guests
+whose event was deleted in Google, wait at the top of **Guests** for an answer. The SS
+Dashboard does this (`dashboard/src/lib/guest-sync.ts`); the `google-calendar` edge
+function is no longer called. Setup: run `20261228090000_guest_calendar_sync.sql` here and
+`20261228090000_dashboard_guest_sync.sql` in the dashboard's project, open the dashboard
+once, then `select public.guest_sync_schedule('https://<dashboard address>');`.
 
 ### 2 · Menu suggestion → approval → automatic task
 

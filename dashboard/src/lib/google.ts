@@ -159,7 +159,25 @@ export async function accessToken(db: SupabaseClient): Promise<string> {
   return tokens.access_token;
 }
 
-async function calendarGet<T>(token: string, path: string, params: Record<string, string>): Promise<T> {
+/** An access token for a job with nobody signed in (dashboard_job_google, 20261228090000). */
+export async function googleJobToken(db: SupabaseClient, key: string): Promise<string> {
+  const { data, error } = await db.rpc("dashboard_job_google", { p_key: key });
+  if (error) throw new Error(`Google connection: ${error.message}`);
+  if (!data) throw new GoogleNotConnected("Google Calendar is not connected");
+  if (data.access_token_enc && data.access_expires_at && new Date(data.access_expires_at).getTime() - Date.now() > 60_000) {
+    return decrypt(data.access_token_enc);
+  }
+  const tokens = await tokenRequest({ refresh_token: decrypt(data.refresh_token_enc), grant_type: "refresh_token" });
+  await db.rpc("dashboard_job_google_save", {
+    p_key: key,
+    p_access_enc: encrypt(tokens.access_token),
+    p_expires: new Date(Date.now() + tokens.expires_in * 1000).toISOString(),
+    p_refresh_enc: tokens.refresh_token ? encrypt(tokens.refresh_token) : null,
+  });
+  return tokens.access_token;
+}
+
+export async function calendarGet<T>(token: string, path: string, params: Record<string, string>): Promise<T> {
   const res = await fetch(`${CALENDAR_API}${path}?${new URLSearchParams(params)}`, {
     headers: { authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(10_000),
@@ -316,7 +334,11 @@ function sortKey(e: CalendarEvent) {
  * Returns null on 404/410 so a removed event can be treated as gone.
  */
 export async function calendarWrite<T>(db: SupabaseClient, method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T | null> {
-  const token = await accessToken(db);
+  return calendarSend<T>(await accessToken(db), method, path, body);
+}
+
+/** calendarWrite with a token already in hand. */
+export async function calendarSend<T>(token: string, method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T | null> {
   const res = await fetch(`${CALENDAR_API}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },

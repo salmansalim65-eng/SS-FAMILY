@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/auth/", "/privacy"];
 // Vercel calls the daily follow-up job without a sign-in (see app/api/follow-ups/due).
-const PUBLIC_EXACT = ["/api/follow-ups/due"];
+// SS Family's timer calls the guest calendar sync the same way (app/api/guest-sync).
+const PUBLIC_EXACT = ["/api/follow-ups/due", "/api/guest-sync"];
 
 function isAllowed(email: string | undefined) {
   if (!email) return false;
