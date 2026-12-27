@@ -8,8 +8,6 @@ import {
   DEFAULT_DINNER_TIME,
   downloadIcs,
   googleCalendarUrl,
-  removeGuestFromGoogleCalendar,
-  syncGuestToGoogleCalendar,
 } from '../lib/calendar'
 import { downloadCsv } from '../lib/export'
 import { guestMessage, shareToWhatsApp } from '../lib/whatsapp'
@@ -30,6 +28,7 @@ import {
   Spinner,
   Textarea,
 } from '../components/ui'
+import { CalendarInbox } from '../components/CalendarInbox'
 import { GuestHistory } from '../components/GuestHistory'
 import type { Guest, GuestType } from '../lib/types'
 
@@ -203,17 +202,14 @@ export function GuestsPage() {
     }
 
     try {
-      let guest: Guest
-
       if (editing) {
-        const { data, error } = await supabase
+        const { error } = await supabase
           .from('guests')
           .update(payload)
           .eq('id', editing.id)
           .select()
           .single()
         if (error) throw error
-        guest = data as unknown as Guest
         toast.success('Guest updated.')
       } else {
         const { data, error } = await supabase
@@ -222,7 +218,7 @@ export function GuestsPage() {
           .select()
           .single()
         if (error) throw error
-        guest = data as unknown as Guest
+        const guest = data as unknown as Guest
         toast.success(
           isDinner
             ? `${guest.name} added as a dinner guest. The family has been notified.`
@@ -232,15 +228,7 @@ export function GuestsPage() {
 
       setFormOpen(false)
       reload()
-
-      // Calendar sync runs after the save and never blocks it.
-      const result = await syncGuestToGoogleCalendar(guest)
-      if (result.configured) {
-        toast.success(result.message)
-        reload()
-      } else if (!editing) {
-        toast.toast('Google Calendar is not connected — use "Add to Calendar" on the card.')
-      }
+      // Google Calendar follows by itself within minutes (dashboard/src/lib/guest-sync.ts).
     } catch (error) {
       toast.error(errorMessage(error))
     } finally {
@@ -251,14 +239,12 @@ export function GuestsPage() {
   const confirmDelete = async () => {
     if (!deleting) return
     setBusyDelete(true)
-    const eventId = deleting.google_calendar_event_id
     const { error } = await supabase.from('guests').delete().eq('id', deleting.id)
     setBusyDelete(false)
     if (error) {
       toast.error(errorMessage(error))
       return
     }
-    void removeGuestFromGoogleCalendar(eventId)
     setDeleting(null)
     toast.success('Guest removed.')
     reload()
@@ -348,6 +334,8 @@ export function GuestsPage() {
         <StayPlanEditor />
       ) : (
         <>
+      <CalendarInbox canRemove={isHead} tick={tick} onChanged={reload} />
+
       {/* ------------------------------------------------------- category tabs */}
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {(
@@ -604,7 +592,7 @@ export function GuestsPage() {
           </Field>
 
           <p className="rounded-xl bg-palm-50 px-4 py-3 text-xs leading-relaxed text-palm-800">
-            On save this is added to the shared Google Calendar automatically —{' '}
+            This goes to the Google Guest calendar by itself within a few minutes —{' '}
             {isDinnerForm ? (
               <>
                 a <strong>timed evening event</strong> with a reminder <strong>1 day before</strong>.

@@ -1,17 +1,12 @@
 import { addDays, format, parseISO } from 'date-fns'
-import { supabase } from './supabase'
 import type { Guest } from './types'
 
 /**
- * Google Calendar integration.
+ * Calendar links for a guest card.
  *
- * A guest is saved first and synced second, so a calendar problem can never
- * stop a visit being recorded. The real work happens in the `google-calendar`
- * edge function; when Google is not connected it replies { configured: false }
- * and the guest card falls back to a one-click "Add to Calendar" link and an
- * .ics download that carry the same reminder.
- *
- * The two guest types produce different events:
+ * The guests and the Google "Guest calendar" are kept the same, both ways, by the
+ * SS Dashboard every 3 minutes (dashboard/src/lib/guest-sync.ts). Until a new guest
+ * has reached Google the card offers this one-click link, and always an .ics file.
  *
  *   staying  all-day event spanning arrival → departure, reminder 3 days before
  *   dinner   timed evening event on one date,            reminder 1 day before
@@ -160,74 +155,4 @@ export function downloadIcs(guest: Guest): void {
   link.click()
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
-}
-
-export interface CalendarSyncResult {
-  configured: boolean
-  eventId?: string
-  htmlLink?: string
-  message: string
-}
-
-/**
- * Create or update the guest's event and store the id back on the row.
- * Never throws — a calendar hiccup must not surface as a failed save.
- */
-export async function syncGuestToGoogleCalendar(guest: Guest): Promise<CalendarSyncResult> {
-  try {
-    const { data, error } = await supabase.functions.invoke('google-calendar', {
-      body: {
-        action: 'upsert',
-        guestId: guest.id,
-        guestType: guest.guest_type,
-        summary: eventTitle(guest),
-        description: eventDescription(guest),
-        location: (guest.guest_type === 'staying' ? guest.room : null) || 'Home',
-        startDate: guest.arrival_date,
-        endDate: guest.departure_date,
-        startTime: guest.guest_type === 'dinner' ? dinnerTime(guest) : null,
-        durationHours: DINNER_HOURS,
-        timeZone: TIME_ZONE,
-        reminderDaysBefore: reminderDaysFor(guest),
-        existingEventId: guest.google_calendar_event_id,
-      },
-    })
-
-    if (error) return { configured: false, message: 'Google Calendar is not connected yet.' }
-
-    const result = data as CalendarSyncResult
-    if (!result?.configured) {
-      return {
-        configured: false,
-        message: result?.message || 'Google Calendar is not connected yet.',
-      }
-    }
-
-    // Remember the event so later edits update it instead of duplicating.
-    if (result.eventId && result.eventId !== guest.google_calendar_event_id) {
-      await supabase
-        .from('guests')
-        .update({
-          google_calendar_event_id: result.eventId,
-          google_calendar_html_link: result.htmlLink ?? null,
-        })
-        .eq('id', guest.id)
-    }
-
-    return result
-  } catch {
-    return { configured: false, message: 'Google Calendar is not reachable.' }
-  }
-}
-
-/** Best effort: remove the event when a guest is deleted. */
-export async function removeGuestFromGoogleCalendar(eventId: string | null): Promise<void> {
-  if (!eventId) return
-  try {
-    await supabase.functions.invoke('google-calendar', {
-      body: { action: 'delete', existingEventId: eventId },
-    })
-  } catch {
-    /* the guest is gone either way */
-  }
 }

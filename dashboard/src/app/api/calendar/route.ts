@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { GoogleNotConnected, googleConnection, listEvents } from "@/lib/google";
+import { allowGuestSync } from "@/lib/guest-sync";
 import { getOwner } from "@/lib/supabase/server";
 import { requestZone } from "@/lib/request-zone";
 import { addDays, isTimeZone, zoneStartOf, zoneToday, type Ymd } from "@/lib/time";
@@ -23,6 +24,8 @@ function parseYmd(value: string | null): Ymd | null {
 export async function GET(request: NextRequest) {
   const owner = await getOwner();
   if (!owner) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  await allowGuestSync(owner.supabase).catch(() => {});
 
   const params = request.nextUrl.searchParams;
   const tzParam = params.get("tz");
