@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { useReload, useUsers } from '../lib/hooks'
+import { useNewOn, useReload, useUsers } from '../lib/hooks'
 import { shareToWhatsApp, taskMessage } from '../lib/whatsapp'
 import {
   countdown,
@@ -14,6 +14,7 @@ import {
   taskTone,
   titleCase,
   todayISO,
+  visitsToOffer,
 } from '../lib/format'
 import {
   Avatar,
@@ -169,10 +170,16 @@ export function TasksPage() {
     reload()
   }
 
-  const openCreate = () => {
+  const openCreate = (day = todayISO()) => {
     setEditing(null)
-    setForm({ ...EMPTY })
+    setForm({ ...EMPTY, due_date: day })
     setFormOpen(true)
+  }
+
+  const leave = useNewOn((day) => isHead && openCreate(day))
+  const closeForm = () => {
+    setFormOpen(false)
+    leave()
   }
 
   const openEdit = (task: Task) => {
@@ -214,7 +221,7 @@ export function TasksPage() {
         if (error) throw error
         toast.success('Task created and the assignee notified.')
       }
-      setFormOpen(false)
+      closeForm()
       reload()
     } catch (error) {
       toast.error(errorMessage(error))
@@ -272,7 +279,7 @@ export function TasksPage() {
                 {picked ? 'Cancel' : '👥 Give tasks'}
               </Button>
             )}
-            {!picked && <Button onClick={openCreate}>+ New task</Button>}
+            {!picked && <Button onClick={() => openCreate()}>+ New task</Button>}
           </div>
         )}
       </header>
@@ -344,7 +351,7 @@ export function TasksPage() {
               ? 'You have no open tasks. Approved menu items land here automatically.'
               : 'Tasks appear here when the head of family creates them or approves a menu item.'
           }
-          action={isHead ? <Button onClick={openCreate}>+ New task</Button> : undefined}
+          action={isHead ? <Button onClick={() => openCreate()}>+ New task</Button> : undefined}
         />
       ) : picked ? (
         <>
@@ -421,12 +428,12 @@ export function TasksPage() {
 
       <Modal
         open={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={closeForm}
         title={editing ? 'Edit task' : 'New task'}
         wide
         footer={
           <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)} disabled={saving}>
+            <Button variant="secondary" onClick={closeForm} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" form="task-form" loading={saving}>
@@ -520,7 +527,7 @@ export function TasksPage() {
                 onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
               >
                 <option value="">None</option>
-                {guests.map((g) => (
+                {visitsToOffer(guests, form.guest_id).map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
                   </option>

@@ -1,6 +1,6 @@
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { CURRENCY } from './supabase'
-import type { MenuStatus, Priority, ShopStatus, TaskStatus } from './types'
+import type { Guest, MenuStatus, Priority, ShopStatus, TaskStatus } from './types'
 
 export function d(value: string | null | undefined): Date | null {
   if (!value) return null
@@ -141,4 +141,17 @@ export function dueTone(dueDate: string | null | undefined, status: TaskStatus):
   if (days < 0) return 'red'
   if (days <= 1) return 'yellow'
   return 'gray'
+}
+
+/**
+ * The visits to offer in a form: those not over yet, soonest first, plus the
+ * one already chosen, so editing an old entry does not lose its visit. A stay
+ * without a departure date counts as still running.
+ */
+export function visitsToOffer(guests: Guest[], chosenId: string): Guest[] {
+  const today = todayISO()
+  return guests.filter((g) => {
+    const ends = g.guest_type === 'dinner' ? g.arrival_date : g.departure_date
+    return g.id === chosenId || !ends || ends >= today
+  })
 }

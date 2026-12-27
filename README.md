@@ -278,6 +278,12 @@ one at any time; the head can also press "Run now" to generate immediately.
 
 ---
 
+### 9 · This week
+
+`/week` puts seven days on one page: guests, dishes, tasks and reminders under each day.
+The **+** links on a day open the usual form with that date filled in (`?new=2026-12-31`)
+and come back to the week when it closes.
+
 ## Project layout
 
 ```

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { useReload } from '../lib/hooks'
+import { useNewOn, useReload } from '../lib/hooks'
 import { countdown, daysFromToday, fmtDate, todayISO } from '../lib/format'
 import {
   DEFAULT_DINNER_TIME,
@@ -144,10 +145,20 @@ export function GuestsPage() {
     [guests],
   )
 
-  const openCreate = (type: GuestType) => {
+  const [params] = useSearchParams()
+
+  const openCreate = (type: GuestType, day = todayISO()) => {
     setEditing(null)
-    setForm({ ...EMPTY, guest_type: type })
+    setForm({ ...EMPTY, guest_type: type, arrival_date: day })
     setFormOpen(true)
+  }
+
+  const leave = useNewOn((day) =>
+    openCreate(params.get('type') === 'dinner' ? 'dinner' : 'staying', day),
+  )
+  const closeForm = () => {
+    setFormOpen(false)
+    leave()
   }
 
   const openEdit = (guest: Guest) => {
@@ -226,7 +237,7 @@ export function GuestsPage() {
         )
       }
 
-      setFormOpen(false)
+      closeForm()
       reload()
       // Google Calendar follows by itself within minutes (dashboard/src/lib/guest-sync.ts).
     } catch (error) {
@@ -424,12 +435,12 @@ export function GuestsPage() {
       {/* ----------------------------------------------------------- form */}
       <Modal
         open={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={closeForm}
         title={editing ? 'Edit guest' : isDinnerForm ? 'Add dinner guest' : 'Add staying guest'}
         wide
         footer={
           <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)} disabled={saving}>
+            <Button variant="secondary" onClick={closeForm} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" form="guest-form" loading={saving}>

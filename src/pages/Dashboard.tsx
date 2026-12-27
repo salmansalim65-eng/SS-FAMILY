@@ -66,7 +66,7 @@ export function DashboardPage() {
           .select(MENU_SELECT)
           .in('status', ['draft', 'approved', 'in_progress'])
           .order('serve_date', { nullsFirst: false })
-          .limit(8),
+          .limit(40),
         supabase
           .from('tasks')
           .select('*, assignee:users!tasks_assigned_to_fkey(id, name), guest:guests(id, name)')
@@ -182,6 +182,9 @@ export function DashboardPage() {
         ...guests
           .filter((g) => g.guest_type === 'staying' && g.departure_date === date && g.arrival_date !== date)
           .map((g) => `👋 ${g.name} leaving`),
+        ...menu
+          .filter((dish) => dish.serve_date === date)
+          .map((dish) => `🍽️ ${dish.dish_name}, ${titleCase(dish.meal_type).toLowerCase()}`),
         ...reminders
           .filter((r) => fmtDate(r.next_at, 'yyyy-MM-dd') === date)
           .map((r) => `⏰ ${r.title}, ${fmtDate(r.next_at, 'h:mm a')}`),
@@ -480,7 +483,7 @@ export function DashboardPage() {
             }
           />
             <div className="space-y-3">
-              {menu.map((item) => (
+              {menu.slice(0, 8).map((item) => (
                 <Card key={item.id} className="flex items-center gap-3 p-4">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-bold text-slate-800">{item.dish_name}</p>

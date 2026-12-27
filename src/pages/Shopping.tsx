@@ -3,7 +3,7 @@ import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useReload } from '../lib/hooks'
-import { fmtDate, priorityTone, qty, shopTone, titleCase, todayISO } from '../lib/format'
+import { fmtDate, priorityTone, qty, shopTone, titleCase, todayISO, visitsToOffer } from '../lib/format'
 import { downloadCsv } from '../lib/export'
 import {
   Avatar,
@@ -626,7 +626,7 @@ export function ShoppingPage() {
               onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
             >
               <option value="">General</option>
-              {guests.map((g) => (
+              {visitsToOffer(guests, form.guest_id).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
                 </option>
