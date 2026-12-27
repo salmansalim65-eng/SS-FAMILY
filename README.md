@@ -241,6 +241,10 @@ family **3 days before** a staying guest arrives and **1 day before** a dinner g
 `pg_cron` runs it every day at **15:00 Saudi time** (12:00 UTC). It is idempotent, so
 a retry or a double run is harmless.
 
+The **Reminders** page is for anything else (medicine, a bill, a call): a date, a time
+and an optional repeat. `send_due_reminders()` runs every minute (`ss-family-reminders`)
+and notifies every head and member, in the app and on their phones.
+
 Check the schedule and the last few runs with:
 
 ```sql
@@ -306,6 +310,7 @@ supabase/
 | `shopping_list` | one row per request: which shop, and `submitted_at` once sent |
 | `grocery_catalogue` | the standing tick-list, by category, with default quantities |
 | `guest_profiles` | one row per guest: visit counts, nights, remembered preferences |
+| `reminders` | what the family asked to be reminded of, and when it is next due |
 | `recurring_tasks` | chore templates that generate real tasks when due |
 | `notifications` | in-app inbox plus the push delivery queue |
 | `push_subscriptions` | one row per device, so a phone and a laptop both get alerts |
@@ -316,10 +321,10 @@ and the RPCs
 `dashboard_stats`, `find_similar_shopping_items`, `set_shopping_status`,
 `mark_all_notifications_read`, `generate_recurring_tasks`, `submit_my_basket`.
 
-Three `pg_cron` jobs keep the place running unattended: `ss-family-daily-reminders`
+Five `pg_cron` jobs keep the place running unattended: `ss-family-daily-reminders`
 (12:00 UTC = 15:00 Riyadh), `ss-family-recurring-chores` (03:10 UTC = 06:10 Riyadh,
-so the day's chores exist before anyone is up) and `ss-family-push-drain` (every
-minute).
+so the day's chores exist before anyone is up), `ss-family-push-drain` and
+`ss-family-reminders` (every minute), and `ss-family-guest-calendar` (every 3 minutes).
 
 Colour coding is consistent throughout: **red** urgent/overdue, **amber** medium,
 **green** completed, **blue** in progress, **grey** draft/pending, **violet** approved.

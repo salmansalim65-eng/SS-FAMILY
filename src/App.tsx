@@ -8,6 +8,7 @@ import { GuestsPage } from './pages/Guests'
 import { MenuPage } from './pages/Menu'
 import { TasksPage } from './pages/Tasks'
 import { ShoppingPage } from './pages/Shopping'
+import { RemindersPage } from './pages/Reminders'
 import { NotificationsPage } from './pages/Notifications'
 import { ActivityPage } from './pages/Activity'
 import { SettingsPage } from './pages/Settings'
@@ -78,6 +79,14 @@ export function App() {
             ones assigned to them, which is how Haram pick & drop lands. */}
         <Route path="tasks" element={<TasksPage />} />
         <Route path="shopping" element={<ShoppingPage />} />
+        <Route
+          path="reminders"
+          element={
+            <RequireRole roles={family}>
+              <RemindersPage />
+            </RequireRole>
+          }
+        />
         <Route
           path="activity"
           element={

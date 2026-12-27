@@ -18,6 +18,7 @@ const NAV: NavItem[] = [
   { to: '/menu', label: 'Menu', icon: '🍽️', roles: ['head', 'member'] },
   { to: '/tasks', label: 'Tasks', icon: '✅', roles: ['head', 'member', 'driver'] },
   { to: '/shopping', label: 'Shopping', icon: '🛒', roles: ['head', 'member', 'driver'] },
+  { to: '/reminders', label: 'Reminders', icon: '⏰', roles: ['head', 'member'] },
   { to: '/activity', label: 'Activity', icon: '📜', roles: ['head', 'member'] },
 ]
 
@@ -225,7 +226,7 @@ export function Layout() {
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) =>
-                `flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold transition ${
+                `flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2.5 text-[9px] tracking-tight sm:text-[10px] sm:tracking-normal font-semibold transition ${
                   isActive ? 'text-palm-700' : 'text-slate-500'
                 }`
               }
