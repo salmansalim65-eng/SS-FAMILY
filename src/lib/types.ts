@@ -350,15 +350,15 @@ export interface ActivityEntry {
   created_at: string
 }
 
+/** What dashboard_stats() returns (20260824130000_approvals_stores_baskets.sql). */
 export interface DashboardStats {
-  upcoming_guests: number
-  total_guest_heads: number
-  menu_draft: number
-  menu_approved: number
-  menu_cost: number
-  tasks_pending: number
+  guests_upcoming: number
+  guests_staying: number
+  guests_dinner: number
+  guests_total: number
+  menu_pending: number
+  tasks_open: number
   tasks_overdue: number
-  tasks_due_soon: number
   shopping_pending: number
   unread_notifications: number
 }
