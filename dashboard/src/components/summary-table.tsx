@@ -66,8 +66,8 @@ function figures(r: CardResult | undefined) {
 const currentCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-up");
 const plainCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-fg");
 
-// (SS, 27/12/2026) Cash & bank first, then Profit & loss, Sales, Expenses; the rest keep their order.
-const ROW_ORDER: SummaryRow[] = ["cash_bank", "pnl", "sales", "expenses"];
+// (SS, 27/12/2026) Cash & bank, Profit & loss, Sales, then the balances, and Expenses as the very last line.
+const ROW_ORDER: SummaryRow[] = ["cash_bank", "pnl", "sales", "receivables", "liabilities", "orders", "stock", "expenses"];
 const rowRank = (k: SummaryRow) => (ROW_ORDER.indexOf(k) + 1 || ROW_ORDER.length + 1);
 
 /** A light shade of the company's colour over its whole block of columns; a touch deeper on striped lines. */
