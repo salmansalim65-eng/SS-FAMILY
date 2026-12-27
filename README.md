@@ -199,6 +199,8 @@ Three details make it usable rather than overwhelming:
 - **One notification, not sixty.** A week-long stay is around 60 tasks. Creating them
   sets a flag that stands the per-task assignment notice down, and a single summary
   goes out instead.
+- **Given out together.** On Tasks the head ticks several jobs and gives them to one
+  person, who gets one notification for the lot (`give_tasks()`).
 - **Nothing repeats pointlessly.** Laundry starts three days *in*, not on arrival day
   when it was just done; a one-night visit skips laundry and linen changes entirely.
 - **Editing dates rebuilds, never duplicates.** Change the departure date and the plan
