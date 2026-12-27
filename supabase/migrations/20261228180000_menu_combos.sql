@@ -1,5 +1,5 @@
 -- ============================================================================
--- SS-FAMILY :: combos, a few dishes saved under one name
+-- SS-FAMILY :: combos, a few dishes saved under one name, each with its cook
 --
 -- Picking a combo adds each of its dishes to the menu as an ordinary dish, so
 -- approval, tasks and shopping work as they do for any other.
@@ -7,8 +7,13 @@
 create table if not exists public.menu_combos (
   id         uuid primary key default gen_random_uuid(),
   name       text not null check (btrim(name) <> ''),
-  dishes     text[] not null
-             check (cardinality(dishes) between 2 and 12 and array_position(dishes, null) is null),
+  -- [{"name": "Biryani", "cook": "<user id>" or null}, ...]
+  dishes     jsonb not null
+             check (jsonb_typeof(dishes) = 'array'
+                    and jsonb_array_length(dishes) between 2 and 12
+                    and jsonb_array_length(jsonb_path_query_array(
+                          dishes, 'strict $[*].name ? (@ like_regex "[^ ]")', '{}', true))
+                        = jsonb_array_length(dishes)),
   created_by uuid default auth.uid() references public.users (id) on delete set null,
   created_at timestamptz not null default now()
 );

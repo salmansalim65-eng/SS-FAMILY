@@ -192,10 +192,16 @@ export interface MenuItem {
 }
 
 /** A few dishes saved under one name, added to the menu together. */
+export interface ComboDish {
+  name: string
+  /** Who usually makes it; null when that is decided each time. */
+  cook: string | null
+}
+
 export interface MenuCombo {
   id: string
   name: string
-  dishes: string[]
+  dishes: ComboDish[]
   created_by: string | null
 }
 

@@ -23,7 +23,7 @@ import { MEAL_TYPES, UNITS } from '../lib/types'
 import { ShareButton } from '../components/ShareButton'
 import { menuMessage } from '../lib/whatsapp'
 import { CombosModal } from '../components/CombosModal'
-import type { Guest, MealType, MenuCombo, MenuItem, MenuStatus, PrepType } from '../lib/types'
+import type { ComboDish, Guest, MealType, MenuCombo, MenuItem, MenuStatus, PrepType } from '../lib/types'
 
 const STATUS_TABS: { key: MenuStatus | 'all'; label: string }[] = [
   { key: 'draft', label: 'Awaiting approval' },
@@ -69,9 +69,9 @@ export function MenuPage() {
 
   const [combos, setCombos] = useState<MenuCombo[]>([])
   const [combosOpen, setCombosOpen] = useState(false)
-  /** The combo being added, and which of its dishes are wanted this time. */
+  /** The combo being added, and the dishes wanted this time with who makes each. */
   const [combo, setCombo] = useState<MenuCombo | null>(null)
-  const [comboDishes, setComboDishes] = useState<string[]>([])
+  const [comboDishes, setComboDishes] = useState<ComboDish[]>([])
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<MenuItem | null>(null)
@@ -145,7 +145,10 @@ export function MenuPage() {
 
   const pickCombo = (next: MenuCombo | null) => {
     setCombo(next)
-    setComboDishes(next?.dishes ?? [])
+    // Someone who has since left the family is not offered as the cook.
+    setComboDishes(
+      (next?.dishes ?? []).map((x) => ({ ...x, cook: cooks.some((u) => u.id === x.cook) ? x.cook : null })),
+    )
   }
 
   const openCreate = (day = todayISO()) => {
@@ -214,9 +217,16 @@ export function MenuPage() {
         const { error } = await supabase
           .from('menu_items')
           .insert(
-            (combo ? comboDishes : [payload.dish_name]).map((dish_name) => ({
-              ...payload,
-              dish_name,
+            (combo
+              ? comboDishes.map((dish) => ({
+                  ...payload,
+                  dish_name: dish.name,
+                  cook_person: outside ? null : dish.cook,
+                  outside_responsible: outside ? dish.cook : null,
+                }))
+              : [payload]
+            ).map((row) => ({
+              ...row,
               suggested_by: profile?.id,
               status: 'draft',
             })),
@@ -400,6 +410,7 @@ export function MenuPage() {
         onClose={() => setCombosOpen(false)}
         combos={combos}
         knownDishes={knownDishes}
+        cooks={cooks}
         onChanged={reload}
       />
 
@@ -440,32 +451,72 @@ export function MenuPage() {
           {combo ? (
             <fieldset>
               <legend className="label">Dishes in this combo</legend>
-              <div className="flex flex-wrap gap-2">
-                {combo.dishes.map((dish) => (
-                  <label
-                    key={dish}
-                    className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ring-1 ring-inset transition ${
-                      comboDishes.includes(dish)
-                        ? 'bg-palm-50 text-palm-800 ring-palm-500'
-                        : 'bg-white text-slate-500 ring-sand-200'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-palm-600"
-                      checked={comboDishes.includes(dish)}
-                      onChange={() =>
-                        setComboDishes((all) =>
-                          combo.dishes.filter((x) => (x === dish ? !all.includes(x) : all.includes(x))),
-                        )
-                      }
-                    />
-                    <bdi>{dish}</bdi>
-                  </label>
-                ))}
+              <div className="divide-y divide-sand-100 rounded-xl ring-1 ring-inset ring-sand-200">
+                {combo.dishes.map((dish) => {
+                  const wanted = comboDishes.find((x) => x.name === dish.name)
+                  return (
+                    <div key={dish.name} className="flex items-center gap-3 px-3 py-2">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800">
+                        <input
+                          type="checkbox"
+                          className="h-5 w-5 flex-none accent-palm-600"
+                          checked={Boolean(wanted)}
+                          onChange={() =>
+                            setComboDishes((all) =>
+                              wanted ? all.filter((x) => x.name !== dish.name) : [...all, dish],
+                            )
+                          }
+                        />
+                        <bdi className={`break-words ${wanted ? '' : 'text-slate-400 line-through'}`}>
+                          {dish.name}
+                        </bdi>
+                      </label>
+                      {wanted && (
+                        <div className="w-40 flex-none sm:w-56">
+                          <Select
+                            aria-label={`Who makes ${dish.name}`}
+                            value={wanted.cook ?? ''}
+                            onChange={(e) =>
+                              setComboDishes((all) =>
+                                all.map((x) =>
+                                  x.name === dish.name ? { ...x, cook: e.target.value || null } : x,
+                                ),
+                              )
+                            }
+                          >
+                            <option value="">Decide later</option>
+                            {cooks.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.name}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
+              {comboDishes.length > 1 && (
+                <div className="mt-2">
+                  <Select
+                    aria-label="Who makes all of these"
+                    value=""
+                    onChange={(e) =>
+                      setComboDishes((all) => all.map((x) => ({ ...x, cook: e.target.value })))
+                    }
+                  >
+                    <option value="">One person for all {comboDishes.length}? Choose here</option>
+                    {cooks.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
               <p className="mt-1 text-xs text-slate-500">
-                Each is added as its own dish. Quantity and cost can be set with Edit afterwards.
+                Each person gets their own dish as a task. Quantity and cost can be set with Edit afterwards.
               </p>
             </fieldset>
           ) : (
@@ -534,7 +585,7 @@ export function MenuPage() {
             </div>
           </Field>
 
-          {form.homemade_or_outside === 'homemade' ? (
+          {combo ? null : form.homemade_or_outside === 'homemade' ? (
             <Field label="Who will cook it?" hint="They get the task automatically once approved.">
               <Select
                 value={form.cook_person}

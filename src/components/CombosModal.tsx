@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { Button, ConfirmDialog, EmptyState, Field, Input, Modal } from './ui'
-import type { MenuCombo } from '../lib/types'
+import { Button, ConfirmDialog, EmptyState, Field, Input, Modal, Select } from './ui'
+import type { AppUser, ComboDish, MenuCombo } from '../lib/types'
 
-const BLANK = { id: null as string | null, name: '', dishes: ['', ''] }
+const NO_DISH: ComboDish = { name: '', cook: null }
+const BLANK = { id: null as string | null, name: '', dishes: [NO_DISH, NO_DISH] }
 
 /** Make, change and delete combos: a few dishes saved under one name. */
 export function CombosModal({
@@ -13,35 +14,61 @@ export function CombosModal({
   onClose,
   combos,
   knownDishes,
+  cooks,
   onChanged,
 }: {
   open: boolean
   onClose: () => void
   combos: MenuCombo[]
   knownDishes: string[]
+  cooks: AppUser[]
   onChanged: () => void
 }) {
   const { profile, isHead } = useAuth()
   const toast = useToast()
   /** The combo being written; null shows the list. */
   const [draft, setDraft] = useState<typeof BLANK | null>(null)
+  /** Dishes ticked to be given to one person together. */
+  const [ticked, setTicked] = useState<number[]>([])
   const [deleting, setDeleting] = useState<MenuCombo | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const write = (next: typeof BLANK | null) => {
+    setTicked([])
+    setDraft(next)
+  }
+
   const close = () => {
-    setDraft(null)
+    write(null)
     onClose()
   }
 
-  const setDish = (index: number, value: string) =>
-    setDraft((f) => f && { ...f, dishes: f.dishes.map((x, i) => (i === index ? value : x)) })
+  const giveTicked = (cook: string) => {
+    setDraft(
+      (f) => f && { ...f, dishes: f.dishes.map((x, i) => (ticked.includes(i) ? { ...x, cook } : x)) },
+    )
+    setTicked([])
+  }
+
+  const setDish = (index: number, change: Partial<ComboDish>) =>
+    setDraft(
+      (f) => f && { ...f, dishes: f.dishes.map((x, i) => (i === index ? { ...x, ...change } : x)) },
+    )
+
+  const cookName = (id: string | null) => cooks.find((u) => u.id === id)?.name
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!draft) return
-    const dishes = [...new Set(draft.dishes.map((x) => x.trim()).filter(Boolean))]
+    const dishes = draft.dishes
+      .map((x) => ({ ...x, name: x.name.trim() }))
+      .filter((x) => x.name)
     if (dishes.length < 2) {
-      toast.error('A combo needs at least two different dishes.')
+      toast.error('A combo needs at least two dishes.')
+      return
+    }
+    if (new Set(dishes.map((x) => x.name.toLowerCase())).size < dishes.length) {
+      toast.error('The same dish is in this combo twice.')
       return
     }
     setBusy(true)
@@ -55,7 +82,7 @@ export function CombosModal({
       return
     }
     toast.success('Combo saved.')
-    setDraft(null)
+    write(null)
     onChanged()
   }
 
@@ -82,7 +109,7 @@ export function CombosModal({
         footer={
           draft ? (
             <>
-              <Button variant="secondary" onClick={() => setDraft(null)} disabled={busy}>
+              <Button variant="secondary" onClick={() => write(null)} disabled={busy}>
                 Cancel
               </Button>
               <Button type="submit" form="combo-form" loading={busy}>
@@ -90,7 +117,7 @@ export function CombosModal({
               </Button>
             </>
           ) : (
-            <Button onClick={() => setDraft(BLANK)}>+ New combo</Button>
+            <Button onClick={() => write(BLANK)}>+ New combo</Button>
           )
         }
       >
@@ -107,17 +134,62 @@ export function CombosModal({
             </Field>
             <fieldset>
               <legend className="label">Dishes</legend>
-              <div className="space-y-2">
+              <div className="mb-3 rounded-xl bg-sand-100 p-3">
+                <p className="mb-2 text-xs text-slate-600">
+                  One person making several? Tick those dishes, then choose the name once.
+                </p>
+                <Select
+                  value=""
+                  disabled={ticked.length === 0}
+                  onChange={(e) => giveTicked(e.target.value)}
+                  aria-label="Who makes the ticked dishes"
+                >
+                  <option value="">
+                    {ticked.length === 0
+                      ? 'No dishes ticked'
+                      : `Who makes ${ticked.length === 1 ? 'this dish' : `these ${ticked.length} dishes`}?`}
+                  </option>
+                  {cooks.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-3">
                 {draft.dishes.map((dish, i) => (
-                  <div key={i} className="flex gap-2">
+                  <div key={i} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 flex-none accent-palm-600"
+                      aria-label={`Tick dish ${i + 1}`}
+                      checked={ticked.includes(i)}
+                      onChange={() =>
+                        setTicked((all) => (all.includes(i) ? all.filter((x) => x !== i) : [...all, i]))
+                      }
+                    />
+                    <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
                     <Input
-                      value={dish}
-                      onChange={(e) => setDish(i, e.target.value)}
+                      value={dish.name}
+                      onChange={(e) => setDish(i, { name: e.target.value })}
                       aria-label={`Dish ${i + 1}`}
                       list="known-dishes"
                       dir="auto"
                       placeholder={['Biryani', 'Raita', 'Salad'][i] ?? 'Another dish'}
                     />
+                    <Select
+                      value={dish.cook ?? ''}
+                      onChange={(e) => setDish(i, { cook: e.target.value || null })}
+                      aria-label={`Who makes dish ${i + 1}`}
+                    >
+                      <option value="">Who makes it?</option>
+                      {cooks.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                    </Select>
+                    </div>
                     {draft.dishes.length > 2 && (
                       <Button
                         type="button"
@@ -125,7 +197,7 @@ export function CombosModal({
                         size="sm"
                         aria-label={`Remove dish ${i + 1}`}
                         onClick={() =>
-                          setDraft({ ...draft, dishes: draft.dishes.filter((_, x) => x !== i) })
+                          write({ ...draft, dishes: draft.dishes.filter((_, x) => x !== i) })
                         }
                       >
                         ✕
@@ -145,7 +217,7 @@ export function CombosModal({
                   variant="secondary"
                   size="sm"
                   className="mt-2"
-                  onClick={() => setDraft({ ...draft, dishes: [...draft.dishes, ''] })}
+                  onClick={() => setDraft({ ...draft, dishes: [...draft.dishes, NO_DISH] })}
                 >
                   + Another dish
                 </Button>
@@ -168,9 +240,10 @@ export function CombosModal({
                   </p>
                   <p className="break-words text-sm text-slate-500">
                     {combo.dishes.map((dish, i) => (
-                      <span key={dish}>
+                      <span key={dish.name}>
                         {i > 0 && ' + '}
-                        <bdi>{dish}</bdi>
+                        <bdi>{dish.name}</bdi>
+                        {cookName(dish.cook) && <span className="text-slate-400"> ({cookName(dish.cook)})</span>}
                       </span>
                     ))}
                   </p>
@@ -180,7 +253,7 @@ export function CombosModal({
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => setDraft({ id: combo.id, name: combo.name, dishes: combo.dishes })}
+                      onClick={() => write({ id: combo.id, name: combo.name, dishes: combo.dishes })}
                     >
                       Edit
                     </Button>
