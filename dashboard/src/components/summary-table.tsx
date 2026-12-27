@@ -62,8 +62,9 @@ function figures(r: CardResult | undefined) {
   };
 }
 
-// (SS, 27/12/2026) this month's figure green, every other figure black; a loss stays red.
-const currentCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-up");
+// (SS, 27/12/2026) every figure under Current (this month's, and the balances spanning it) green and bold;
+// last month and YTD black. A figure below zero (a loss) stays red.
+const currentCls = (v: number | null | undefined) => `font-bold ${v != null && v < 0 ? "text-down" : "text-up"}`;
 const plainCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-fg");
 
 // (SS, 27/12/2026) Cash & bank, Profit & loss, Sales, then the balances, and Expenses as the very last line.
@@ -149,7 +150,7 @@ export function SummaryTable({
                           const r = results[k.id];
                           return (
                             <Cell key={k.id} href={k.href} title={k.title} label={list.length > 1 ? k.title : undefined}>
-                              <span className={`font-semibold ${plainCls(r?.detail?.tone)}`}>{r?.error ? "—" : fmt(r?.value, r?.detail, r?.detail?.suffix)}</span>
+                              <span className={currentCls(r?.value)}>{r?.error ? "—" : fmt(r?.value, r?.detail, r?.detail?.suffix)}</span>
                             </Cell>
                           );
                         })}
@@ -167,7 +168,7 @@ export function SummaryTable({
                     </td>,
                     <td key={`${c.key}-c`} className={cell} style={bg}>
                       <Cell href={k.href} title={`${k.title} — this month`}>
-                        <span className={`font-semibold ${currentCls(f.currentTone)}`}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
+                        <span className={currentCls(f.current)}>{r?.error ? "—" : fmt(f.current, r?.detail, f.currentSuffix)}</span>
                       </Cell>
                     </td>,
                     <td key={`${c.key}-y`} className={cell} style={bg}>
