@@ -10,16 +10,19 @@ interface NavItem {
   label: string
   icon: string
   roles: UserRole[]
+  /** On a phone this sits in the account menu; the bottom bar has room for seven. */
+  inAccountMenu?: boolean
 }
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: '🏠', roles: ['head', 'member'] },
+  { to: '/week', label: 'Week', icon: '📅', roles: ['head', 'member'] },
   { to: '/guests', label: 'Guests', icon: '🧳', roles: ['head', 'member'] },
   { to: '/menu', label: 'Menu', icon: '🍽️', roles: ['head', 'member'] },
   { to: '/tasks', label: 'Tasks', icon: '✅', roles: ['head', 'member', 'driver'] },
   { to: '/shopping', label: 'Shopping', icon: '🛒', roles: ['head', 'member', 'driver'] },
   { to: '/reminders', label: 'Reminders', icon: '⏰', roles: ['head', 'member'] },
-  { to: '/activity', label: 'Activity', icon: '📜', roles: ['head', 'member'] },
+  { to: '/activity', label: 'Activity', icon: '📜', roles: ['head', 'member'], inAccountMenu: true },
 ]
 
 const ROLE_LABEL: Record<UserRole, string> = {
@@ -164,6 +167,20 @@ export function Layout() {
                   <p className="truncate font-semibold text-slate-800">{profile?.name}</p>
                   <p className="text-xs text-slate-500">{ROLE_LABEL[role]}</p>
                 </div>
+                {items
+                  .filter((item) => item.inAccountMenu)
+                  .map((item) => (
+                    <button
+                      key={item.to}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        navigate(item.to)
+                      }}
+                      className="w-full px-4 py-3 text-left text-sm font-medium transition hover:bg-sand-50"
+                    >
+                      {item.icon} {item.label}
+                    </button>
+                  ))}
                 <button
                   onClick={() => {
                     setMenuOpen(false)
@@ -220,7 +237,7 @@ export function Layout() {
 
         {/* mobile bottom navigation - large tap targets */}
         <nav className="no-print fixed inset-x-0 bottom-0 z-40 flex border-t border-sand-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          {items.map((item) => (
+          {items.filter((item) => !item.inAccountMenu).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

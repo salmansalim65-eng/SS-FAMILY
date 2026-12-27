@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { useReload, useUsers } from '../lib/hooks'
+import { useNewOn, useReload, useUsers } from '../lib/hooks'
 import { d, fmtDate, titleCase, todayISO } from '../lib/format'
 import {
   Badge,
@@ -74,10 +74,16 @@ export function RemindersPage() {
     .filter((r) => !r.next_at)
     .sort((a, b) => Date.parse(b.first_at) - Date.parse(a.first_at))
 
-  const openCreate = () => {
+  const openCreate = (day = todayISO()) => {
     setEditing(null)
-    setForm({ ...EMPTY, date: todayISO() })
+    setForm({ ...EMPTY, date: day })
     setFormOpen(true)
+  }
+
+  const leave = useNewOn(openCreate)
+  const closeForm = () => {
+    setFormOpen(false)
+    leave()
   }
 
   const openEdit = (item: Reminder) => {
@@ -125,7 +131,7 @@ export function RemindersPage() {
       return
     }
     toast.success(editing ? 'Reminder updated.' : 'Reminder set.')
-    setFormOpen(false)
+    closeForm()
     reload()
   }
 
@@ -199,7 +205,7 @@ export function RemindersPage() {
           <h1 className="text-2xl font-extrabold text-slate-800">Reminders</h1>
           <p className="text-sm text-slate-500">You are notified at the time you set, with anyone else you pick.</p>
         </div>
-        <Button onClick={openCreate}>+ Add reminder</Button>
+        <Button onClick={() => openCreate()}>+ Add reminder</Button>
       </header>
 
       {loading ? (
@@ -229,11 +235,11 @@ export function RemindersPage() {
 
       <Modal
         open={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={closeForm}
         title={editing ? 'Edit reminder' : 'New reminder'}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)} disabled={saving}>
+            <Button variant="secondary" onClick={closeForm} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" form="reminder-form" loading={saving}>

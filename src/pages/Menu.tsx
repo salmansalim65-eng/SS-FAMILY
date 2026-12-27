@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { useReload, useUsers } from '../lib/hooks'
+import { useNewOn, useReload, useUsers } from '../lib/hooks'
 import { fmtDate, menuTone, money, qty, titleCase, todayISO } from '../lib/format'
 import {
   Avatar,
@@ -128,10 +128,16 @@ export function MenuPage() {
     [visible],
   )
 
-  const openCreate = () => {
+  const openCreate = (day = todayISO()) => {
     setEditing(null)
-    setForm({ ...EMPTY, cook_person: profile?.id ?? '' })
+    setForm({ ...EMPTY, cook_person: profile?.id ?? '', serve_date: day })
     setFormOpen(true)
+  }
+
+  const leave = useNewOn(openCreate)
+  const closeForm = () => {
+    setFormOpen(false)
+    leave()
   }
 
   const openEdit = (item: MenuItem) => {
@@ -185,7 +191,7 @@ export function MenuPage() {
         if (error) throw error
         toast.success('Suggestion sent to the head of family.')
       }
-      setFormOpen(false)
+      closeForm()
       reload()
     } catch (error) {
       toast.error(errorMessage(error))
@@ -272,7 +278,7 @@ export function MenuPage() {
             label="Send menu"
             className="disabled:opacity-50"
           />
-          <Button onClick={openCreate}>+ Suggest a dish</Button>
+          <Button onClick={() => openCreate()}>+ Suggest a dish</Button>
         </div>
       </header>
 
@@ -326,7 +332,7 @@ export function MenuPage() {
           icon="🍽️"
           title="Nothing on the menu here"
           description="Anyone in the family can suggest a dish. The head of family approves it, and the cooking task assigns itself."
-          action={<Button onClick={openCreate}>+ Suggest a dish</Button>}
+          action={<Button onClick={() => openCreate()}>+ Suggest a dish</Button>}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -352,12 +358,12 @@ export function MenuPage() {
       {/* ----------------------------------------------------------- form */}
       <Modal
         open={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={closeForm}
         title={editing ? 'Edit menu item' : 'Suggest a dish'}
         wide
         footer={
           <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)} disabled={saving}>
+            <Button variant="secondary" onClick={closeForm} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" form="menu-form" loading={saving}>

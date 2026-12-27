@@ -4,6 +4,7 @@ import { Layout } from './components/Layout'
 import { Spinner } from './components/ui'
 import { LoginPage } from './pages/Login'
 import { DashboardPage } from './pages/Dashboard'
+import { WeekPage } from './pages/Week'
 import { GuestsPage } from './pages/Guests'
 import { MenuPage } from './pages/Menu'
 import { TasksPage } from './pages/Tasks'
@@ -57,6 +58,14 @@ export function App() {
           index
           element={
             profile.role === 'driver' ? <Navigate to="/shopping" replace /> : <DashboardPage />
+          }
+        />
+        <Route
+          path="week"
+          element={
+            <RequireRole roles={family}>
+              <WeekPage />
+            </RequireRole>
           }
         />
         <Route
