@@ -67,8 +67,10 @@ function figures(r: CardResult | undefined) {
 const currentCls = (v: number | null | undefined) => `font-bold ${v != null && v < 0 ? "text-down" : "text-up"}`;
 const plainCls = (t?: "up" | "down") => (t === "down" ? "text-down" : "text-fg");
 
-// (SS, 27/12/2026) For SSA, Cash & bank also shows each bank and cash account under the total.
-const SPLIT = new Set(["SSA:cash_bank"]);
+// (SS, 27/12/2026) Cash & bank also shows each bank and cash account under the total, where the card sends them
+// (its `accounts`, else its rows).
+const SPLIT = new Set(["SSA:cash_bank", "VISTA:cash_bank", "MBL:cash_bank", "RMI:cash_bank"]);
+const accountsOf = (d?: CardDetail) => d?.accounts ?? d?.rows ?? [];
 
 // (SS, 27/12/2026) Cash & bank, Profit & loss, Sales, then the balances, and Expenses as the very last line.
 const ROW_ORDER: SummaryRow[] = ["cash_bank", "pnl", "sales", "receivables", "liabilities", "orders", "stock", "expenses"];
@@ -154,9 +156,9 @@ export function SummaryTable({
                           return (
                             <Cell key={k.id} href={k.href} title={k.title} label={list.length > 1 ? k.title : undefined}>
                               <span className={currentCls(r?.value)}>{r?.error ? "—" : fmt(r?.value, r?.detail, r?.detail?.suffix)}</span>
-                              {!r?.error && SPLIT.has(`${c.key}:${row.key}`) && (r?.detail?.rows ?? []).length > 0 && (
+                              {!r?.error && SPLIT.has(`${c.key}:${row.key}`) && accountsOf(r?.detail).length > 0 && (
                                 <span className="mt-0.5 block space-y-px text-[11px] leading-tight">
-                                  {r!.detail!.rows!.map((x, j) => (
+                                  {accountsOf(r?.detail).map((x, j) => (
                                     <span key={j} className="flex justify-between gap-2">
                                       <span className="truncate text-muted">{x.label}</span>
                                       <span className={plainCls(x.value != null && x.value < 0 ? "down" : undefined)}>{fmt(x.value, r!.detail, x.suffix)}</span>
