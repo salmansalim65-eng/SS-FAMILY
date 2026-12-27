@@ -14,6 +14,7 @@ import {
   taskTone,
   titleCase,
   todayISO,
+  visitsToOffer,
 } from '../lib/format'
 import {
   Avatar,
@@ -526,7 +527,7 @@ export function TasksPage() {
                 onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
               >
                 <option value="">None</option>
-                {guests.map((g) => (
+                {visitsToOffer(guests, form.guest_id).map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
                   </option>

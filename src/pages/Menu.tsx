@@ -3,7 +3,7 @@ import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useNewOn, useReload, useUsers } from '../lib/hooks'
-import { fmtDate, menuTone, money, qty, titleCase, todayISO } from '../lib/format'
+import { fmtDate, menuTone, money, qty, titleCase, todayISO, visitsToOffer } from '../lib/format'
 import {
   Avatar,
   Badge,
@@ -410,7 +410,7 @@ export function MenuPage() {
               onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
             >
               <option value="">Not linked to a specific visit</option>
-              {guests.map((g) => (
+              {visitsToOffer(guests, form.guest_id).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name} · {fmtDate(g.arrival_date)}
                 </option>
