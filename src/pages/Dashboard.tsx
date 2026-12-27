@@ -4,25 +4,29 @@ import { addDays, format } from 'date-fns'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { useReload } from '../lib/hooks'
+import { useReload, useUsers } from '../lib/hooks'
 import {
   countdown,
   daysFromToday,
-  dueTone,
   fmtDate,
   menuTone,
   money,
-  priorityTone,
   qty,
   titleCase,
   todayISO,
 } from '../lib/format'
-import { Avatar, Badge, Button, Card, EmptyState, SectionHeader, Spinner, StatCard } from '../components/ui'
-import type { ConsolidatedItem, DashboardStats, Guest, MenuItem, Task } from '../lib/types'
+import { Badge, Button, Card, EmptyState, SectionHeader, Spinner, StatCard } from '../components/ui'
+import type { ConsolidatedItem, DashboardStats, Guest, MenuItem, Reminder, Task } from '../lib/types'
 
 const MENU_SELECT =
   '*, suggester:users!menu_items_suggested_by_fkey(id, name),' +
   ' cook:users!menu_items_cook_person_fkey(id, name)'
+
+const TASKS_PER_DAY = 5
+
+/** A stay is in the house from arrival until departure; a dinner only on its day. */
+const lastDay = (g: Guest) =>
+  g.guest_type === 'staying' ? (g.departure_date ?? g.arrival_date) : g.arrival_date
 
 export function DashboardPage() {
   const { profile, isHead } = useAuth()
@@ -35,71 +39,74 @@ export function DashboardPage() {
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [shopping, setShopping] = useState<ConsolidatedItem[]>([])
-  const [menuCounts, setMenuCounts] = useState({ active: 0, draft: 0, cost: 0 })
-  const [tasksDueSoon, setTasksDueSoon] = useState(0)
+  const [guestTasks, setGuestTasks] = useState<Pick<Task, 'guest_id' | 'status' | 'assigned_to'>[]>([])
+  const [reminders, setReminders] = useState<Reminder[]>([])
+  const [mealCost, setMealCost] = useState(0)
+  const { users } = useUsers()
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
-    setLoading(true)
 
-    const today = todayISO()
-    const weekEnd = format(addDays(new Date(), 7), 'yyyy-MM-dd')
-    const soon = format(addDays(new Date(), 2), 'yyyy-MM-dd')
+    const load = async () => {
+      const today = todayISO()
+      const weekEnd = format(addDays(new Date(), 7), 'yyyy-MM-dd')
+      const tomorrow = format(addDays(new Date(), 1), 'yyyy-MM-dd')
 
-    Promise.all([
-      supabase.rpc('dashboard_stats'),
-      supabase
-        .from('guests')
-        .select('*')
-        .gte('arrival_date', today)
-        .lte('arrival_date', weekEnd)
-        .order('arrival_date'),
-      supabase
-        .from('menu_items')
-        .select(MENU_SELECT)
-        .in('status', ['draft', 'approved', 'in_progress'])
-        .order('serve_date', { nullsFirst: false })
-        .limit(8),
-      supabase
-        .from('tasks')
-        .select('*, assignee:users!tasks_assigned_to_fkey(id, name)')
-        .neq('status', 'completed')
-        .order('due_date', { nullsFirst: false })
-        .limit(8),
-      supabase
-        .from('shopping_consolidated')
-        .select('*')
-        .eq('status', 'pending')
-        .order('category')
-        .limit(8),
-      supabase.from('menu_items').select('status, cost').neq('status', 'rejected'),
-      supabase
-        .from('tasks')
-        .select('id', { count: 'exact', head: true })
-        .neq('status', 'completed')
-        .gte('due_date', today)
-        .lte('due_date', soon),
-    ]).then(([statRes, guestRes, menuRes, taskRes, shopRes, menuCountRes, dueSoonRes]) => {
+      const [statRes, guestRes, menuRes, taskRes, shopRes, costRes, reminderRes] = await Promise.all([
+        supabase.rpc('dashboard_stats'),
+        supabase
+          .from('guests')
+          .select('*')
+          .lte('arrival_date', weekEnd)
+          .or(`arrival_date.gte.${today},departure_date.gte.${today}`)
+          .order('arrival_date'),
+        supabase
+          .from('menu_items')
+          .select(MENU_SELECT)
+          .in('status', ['draft', 'approved', 'in_progress'])
+          .order('serve_date', { nullsFirst: false })
+          .limit(8),
+        supabase
+          .from('tasks')
+          .select('*, assignee:users!tasks_assigned_to_fkey(id, name), guest:guests(id, name)')
+          .neq('status', 'completed')
+          .lte('due_date', tomorrow)
+          .order('due_date')
+          .order('due_time', { nullsFirst: false }),
+        supabase
+          .from('shopping_consolidated')
+          .select('*')
+          .eq('status', 'pending')
+          .order('category')
+          .limit(8),
+        supabase.from('menu_items').select('cost').neq('status', 'rejected'),
+        supabase.from('reminders').select('*').not('next_at', 'is', null).order('next_at'),
+      ])
+      const visits = (guestRes.data ?? []) as Guest[]
+      const planRes = visits.length
+        ? await supabase
+            .from('tasks')
+            .select('guest_id, status, assigned_to')
+            .in('guest_id', visits.map((g) => g.id))
+        : { data: [] }
       if (!active) return
+
       if (statRes.error) toast.error(errorMessage(statRes.error))
       setStats(statRes.data as DashboardStats | null)
-      setGuests((guestRes.data ?? []) as Guest[])
+      setGuests(visits)
+      setGuestTasks((planRes.data ?? []) as Pick<Task, 'guest_id' | 'status' | 'assigned_to'>[])
       // The client cannot infer a select string with this many embeds, so the
       // shape is asserted here instead.
       setMenu((menuRes.data ?? []) as unknown as MenuItem[])
-      setTasks((taskRes.data ?? []) as Task[])
+      setTasks((taskRes.data ?? []) as unknown as Task[])
       setShopping((shopRes.data ?? []) as ConsolidatedItem[])
-      const dishes = (menuCountRes.data ?? []) as Pick<MenuItem, 'status' | 'cost'>[]
-      setMenuCounts({
-        active: dishes.filter((d) => ['draft', 'approved', 'in_progress'].includes(d.status)).length,
-        draft: dishes.filter((d) => d.status === 'draft').length,
-        cost: dishes.reduce((sum, d) => sum + Number(d.cost ?? 0), 0),
-      })
-      setTasksDueSoon(dueSoonRes.count ?? 0)
+      setMealCost((costRes.data ?? []).reduce((sum, d) => sum + Number(d.cost ?? 0), 0))
+      setReminders((reminderRes.data ?? []) as Reminder[])
       setLoading(false)
-    })
+    }
 
+    void load()
     return () => {
       active = false
     }
@@ -129,6 +136,16 @@ export function DashboardPage() {
     reload()
   }
 
+  const assign = async (task: Task, userId: string) => {
+    const { error } = await supabase.from('tasks').update({ assigned_to: userId }).eq('id', task.id)
+    if (error) {
+      toast.error(errorMessage(error))
+      return
+    }
+    toast.success(`Given to ${users.find((u) => u.id === userId)?.name ?? 'them'}.`)
+    reload()
+  }
+
   if (loading) return <Spinner label="Loading your dashboard" />
 
   // Counted from the list shown below, so a card and the list always agree.
@@ -138,6 +155,42 @@ export function DashboardPage() {
     const n = list.reduce((sum, g) => sum + g.total_guests, 0)
     return `${n} ${n === 1 ? 'person' : 'people'}`
   }
+
+  const planOf = (guest: Guest) => {
+    const plan = guestTasks.filter((t) => t.guest_id === guest.id)
+    return {
+      total: plan.length,
+      done: plan.filter((t) => t.status === 'completed').length,
+      unassigned: plan.filter((t) => t.status !== 'completed' && !t.assigned_to).length,
+    }
+  }
+
+  // Today also carries whatever is already late.
+  const dayPlans = [0, 1].map((offset) => {
+    const date = format(addDays(new Date(), offset), 'yyyy-MM-dd')
+    return {
+      label: offset === 0 ? 'Today' : 'Tomorrow',
+      date,
+      events: [
+        ...guests
+          .filter((g) => g.arrival_date === date)
+          .map((g) =>
+            g.guest_type === 'dinner'
+              ? `🌙 ${g.name}: dinner${g.event_time ? ` at ${g.event_time.slice(0, 5)}` : ''}`
+              : `🧳 ${g.name} arriving`,
+          ),
+        ...guests
+          .filter((g) => g.guest_type === 'staying' && g.departure_date === date && g.arrival_date !== date)
+          .map((g) => `👋 ${g.name} leaving`),
+        ...reminders
+          .filter((r) => fmtDate(r.next_at, 'yyyy-MM-dd') === date)
+          .map((r) => `⏰ ${r.title}, ${fmtDate(r.next_at, 'h:mm a')}`),
+      ],
+      tasks: tasks.filter((t) =>
+        offset === 0 ? (t.due_date ?? '') <= date : t.due_date === date,
+      ),
+    }
+  })
 
   const firstName = profile?.name?.split(' ')[0] ?? 'there'
   const hour = new Date().getHours()
@@ -174,41 +227,109 @@ export function DashboardPage() {
           onClick={() => navigate('/guests')}
         />
         <StatCard
-          icon="🍽️"
-          label="Menu items active"
-          value={menuCounts.active}
-          sub={`${menuCounts.draft} awaiting approval`}
-          tone={menuCounts.draft ? 'yellow' : 'gray'}
-          onClick={() => navigate('/menu')}
-        />
-        <StatCard
           icon="✅"
           label="Tasks pending"
           value={stats?.tasks_open ?? 0}
           sub={
             stats?.tasks_overdue
               ? `${stats.tasks_overdue} overdue`
-              : `${tasksDueSoon} due soon`
+              : `${tasks.length} by tomorrow`
           }
           tone={stats?.tasks_overdue ? 'red' : 'green'}
           onClick={() => navigate('/tasks')}
         />
         <StatCard
+          icon="⏰"
+          label="Reminders"
+          value={reminders.length}
+          sub={reminders[0] ? `Next ${fmtDate(reminders[0].next_at, 'dd MMM')}` : 'None set'}
+          tone="gray"
+          onClick={() => navigate('/reminders')}
+        />
+        <StatCard
           icon="🛒"
           label="Items to buy"
           value={stats?.shopping_pending ?? 0}
-          sub={`Meals budgeted ${money(menuCounts.cost)}`}
+          sub={`Meals budgeted ${money(mealCost)}`}
           tone="purple"
           onClick={() => navigate('/shopping')}
         />
       </div>
 
+      {/* ------------------------------------------------- today and tomorrow */}
+      <div className="mb-6 grid gap-3 lg:grid-cols-2">
+        {dayPlans.map((day) => (
+          <Card key={day.label} accent={day.label === 'Today' ? 'bg-palm-500' : 'bg-sky-400'} className="p-4 pl-5">
+            <h2 className="mb-2 flex items-baseline justify-between gap-2 font-bold text-slate-800">
+              {day.label}
+              <span className="text-xs font-medium text-slate-400">{fmtDate(day.date, 'EEE dd MMM')}</span>
+            </h2>
+            {day.events.length + day.tasks.length === 0 && (
+              <p className="text-sm text-slate-500">Nothing planned.</p>
+            )}
+            {day.events.map((line, i) => (
+              <p key={i} className="break-words py-1 text-sm font-semibold text-slate-700" dir="auto">
+                {line}
+              </p>
+            ))}
+            <ul className="divide-y divide-sand-100">
+              {day.tasks.slice(0, TASKS_PER_DAY).map((task) => {
+                const late = (daysFromToday(task.due_date) ?? 0) < 0
+                return (
+                  <li key={task.id} className="flex items-center gap-2 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-sm text-slate-800">{task.title}</p>
+                      {(late || task.assignee) && (
+                        <p className={`text-xs ${late ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
+                          {[late && countdown(task.due_date), task.assignee?.name].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                    {!task.assigned_to && (
+                      <select
+                        aria-label={`Give "${task.title}" to`}
+                        value=""
+                        onChange={(e) => void assign(task, e.target.value)}
+                        className="w-24 flex-none rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800"
+                      >
+                        <option value="">Give to…</option>
+                        {users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {(task.assigned_to === profile?.id || isHead) && (
+                      <Button
+                        size="sm"
+                        variant="success"
+                        aria-label={`Complete "${task.title}"`}
+                        onClick={() => void completeTask(task)}
+                        className="flex-none"
+                      >
+                        ✓
+                      </Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            {day.tasks.length > TASKS_PER_DAY && (
+              <Link to="/tasks" className="text-sm font-semibold text-palm-700 hover:underline">
+                + {day.tasks.length - TASKS_PER_DAY} more
+              </Link>
+            )}
+          </Card>
+        ))}
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* ------------------------------------------------ upcoming guests */}
+        {/* --------------------------------------------------------- guests */}
         <section>
           <SectionHeader
             icon="🧳"
-            title="Upcoming guests"
+            title="Guests"
             count={guests.length}
             action={
               <Link to="/guests" className="text-sm font-semibold text-palm-700 hover:underline">
@@ -217,146 +338,89 @@ export function DashboardPage() {
             }
           />
           {guests.length === 0 ? (
-            <EmptyState icon="🧳" title="No arrivals in the next 7 days" />
+            <EmptyState icon="🧳" title="Nobody here or arriving in the next 7 days" />
           ) : (
             <div className="space-y-3">
               {guests.map((guest) => {
                 const days = daysFromToday(guest.arrival_date) ?? 0
-                const urgent = days <= 3
+                const here = days < 0 || (days === 0 && guest.guest_type === 'staying')
+                const plan = planOf(guest)
                 return (
                   <Card
                     key={guest.id}
-                    accent={urgent ? 'bg-red-500' : 'bg-sky-500'}
-                    className="flex items-center gap-3 p-4 pl-5"
+                    accent={here ? 'bg-emerald-500' : days <= 3 ? 'bg-red-500' : 'bg-sky-500'}
+                    className="p-4 pl-5"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold text-slate-800">{guest.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {guest.total_guests} guests ({guest.male_count}M / {guest.female_count}F)
-                        {guest.room ? ` · ${guest.room}` : ''}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-400">{fmtDate(guest.arrival_date)}</p>
-                    </div>
-                    <Badge tone={urgent ? 'red' : 'blue'}>
-                      {days === 0 ? 'Arriving today' : countdown(guest.arrival_date)}
-                    </Badge>
-                  </Card>
-                )
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* ------------------------------------------------------ menu items */}
-        <section>
-          <SectionHeader
-            icon="🍽️"
-            title="Active menu"
-            count={menu.length}
-            action={
-              <Link to="/menu" className="text-sm font-semibold text-palm-700 hover:underline">
-                View all
-              </Link>
-            }
-          />
-          {menu.length === 0 ? (
-            <EmptyState icon="🍽️" title="Nothing on the menu yet" />
-          ) : (
-            <div className="space-y-3">
-              {menu.map((item) => (
-                <Card key={item.id} className="flex items-center gap-3 p-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold text-slate-800">{item.dish_name}</p>
-                    <p className="truncate text-xs text-slate-500">
-                      {titleCase(item.meal_type)}
-                      {item.serve_date ? ` · ${fmtDate(item.serve_date, 'dd MMM')}` : ''} ·{' '}
-                      {qty(item.quantity)} {item.unit} · {money(item.cost)}
-                    </p>
-                    <p className="mt-1 truncate text-xs text-slate-400">
-                      by {item.suggester?.name ?? 'Unknown'}
-                      {item.cook?.name ? ` · cook: ${item.cook.name}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex flex-none flex-col items-end gap-1.5">
-                    <Badge tone={menuTone(item.status)}>{titleCase(item.status)}</Badge>
-                    {isHead && item.status === 'draft' && (
-                      <Button size="sm" variant="success" onClick={() => void approve(item)}>
-                        ✓ Approve
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* ---------------------------------------------------- tasks due soon */}
-        <section>
-          <SectionHeader
-            icon="✅"
-            title="Tasks due soon"
-            count={tasks.length}
-            action={
-              <Link to="/tasks" className="text-sm font-semibold text-palm-700 hover:underline">
-                View all
-              </Link>
-            }
-          />
-          {tasks.length === 0 ? (
-            <EmptyState icon="🎉" title="No open tasks" description="Everything is done." />
-          ) : (
-            <div className="space-y-3">
-              {tasks.map((task) => {
-                const tone = dueTone(task.due_date, task.status)
-                const mine = task.assigned_to === profile?.id
-                return (
-                  <Card
-                    key={task.id}
-                    accent={
-                      tone === 'red' ? 'bg-red-500' : tone === 'yellow' ? 'bg-amber-400' : 'bg-slate-300'
-                    }
-                    className="flex items-center gap-3 p-4 pl-5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold text-slate-800">{task.title}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                        <Badge tone={priorityTone(task.priority)}>{titleCase(task.priority)}</Badge>
-                        {task.due_date && (
-                          <span
-                            className={`font-semibold ${
-                              tone === 'red'
-                                ? 'text-red-600'
-                                : tone === 'yellow'
-                                  ? 'text-amber-600'
-                                  : 'text-slate-500'
-                            }`}
-                          >
-                            {countdown(task.due_date)}
-                          </span>
-                        )}
-                        {task.assignee?.name && (
-                          <span className="flex items-center gap-1 text-slate-500">
-                            <Avatar name={task.assignee.name} size="sm" />
-                            {mine ? 'You' : task.assignee.name}
-                          </span>
-                        )}
+                    <div className="flex items-start gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-bold text-slate-800">
+                          {guest.guest_type === 'dinner' ? '🌙' : '🏠'} {guest.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {guest.total_guests} {guest.total_guests === 1 ? 'person' : 'people'} ·{' '}
+                          {fmtDate(guest.arrival_date, 'dd MMM')}
+                          {lastDay(guest) !== guest.arrival_date && ` – ${fmtDate(lastDay(guest), 'dd MMM')}`}
+                          {guest.room ? ` · ${guest.room}` : ''}
+                        </p>
                       </div>
+                      <Badge tone={here ? 'green' : days <= 3 ? 'red' : 'blue'}>
+                        {days < 0 ? 'Here now' : countdown(guest.arrival_date)}
+                      </Badge>
                     </div>
-                    {(mine || isHead) && (
-                      <Button
-                        size="sm"
-                        variant="success"
-                        onClick={() => void completeTask(task)}
-                        className="flex-none"
-                      >
-                        ✓
-                      </Button>
+                    {plan.total > 0 && (
+                      <>
+                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-sand-100">
+                          <div
+                            className="h-full rounded-full bg-emerald-500"
+                            style={{ width: `${(plan.done / plan.total) * 100}%` }}
+                          />
+                        </div>
+                        <p className="mt-1.5 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                          <span>
+                            {plan.done} of {plan.total} tasks done
+                          </span>
+                          {plan.unassigned > 0 && (
+                            <Link to="/tasks" className="font-semibold text-amber-700 hover:underline">
+                              ⚠️ {plan.unassigned} given to nobody
+                            </Link>
+                          )}
+                        </p>
+                      </>
                     )}
                   </Card>
                 )
               })}
             </div>
+          )}
+        </section>
+
+        {/* ------------------------------------------------------ reminders */}
+        <section>
+          <SectionHeader
+            icon="⏰"
+            title="Reminders"
+            count={reminders.length}
+            action={
+              <Link to="/reminders" className="text-sm font-semibold text-palm-700 hover:underline">
+                View all
+              </Link>
+            }
+          />
+          {reminders.length === 0 ? (
+            <EmptyState icon="⏰" title="No reminders set" />
+          ) : (
+            <Card className="divide-y divide-sand-100">
+              {reminders.slice(0, 5).map((item) => (
+                <div key={item.id} className="flex items-center gap-3 px-4 py-3">
+                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-800" dir="auto">
+                    {item.title}
+                  </span>
+                  <span className="flex-none text-xs text-slate-500">
+                    {fmtDate(item.next_at, 'dd MMM, h:mm a')}
+                  </span>
+                </div>
+              ))}
+            </Card>
           )}
         </section>
 
@@ -401,6 +465,48 @@ export function DashboardPage() {
             </Card>
           )}
         </section>
+
+        {/* ------------------------------------------------------ menu items */}
+        {menu.length > 0 && (
+        <section>
+          <SectionHeader
+            icon="🍽️"
+            title="Active menu"
+            count={menu.length}
+            action={
+              <Link to="/menu" className="text-sm font-semibold text-palm-700 hover:underline">
+                View all
+              </Link>
+            }
+          />
+            <div className="space-y-3">
+              {menu.map((item) => (
+                <Card key={item.id} className="flex items-center gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold text-slate-800">{item.dish_name}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      {titleCase(item.meal_type)}
+                      {item.serve_date ? ` · ${fmtDate(item.serve_date, 'dd MMM')}` : ''} ·{' '}
+                      {qty(item.quantity)} {item.unit} · {money(item.cost)}
+                    </p>
+                    <p className="mt-1 truncate text-xs text-slate-400">
+                      by {item.suggester?.name ?? 'Unknown'}
+                      {item.cook?.name ? ` · cook: ${item.cook.name}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-none flex-col items-end gap-1.5">
+                    <Badge tone={menuTone(item.status)}>{titleCase(item.status)}</Badge>
+                    {isHead && item.status === 'draft' && (
+                      <Button size="sm" variant="success" onClick={() => void approve(item)}>
+                        ✓ Approve
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+        </section>
+        )}
       </div>
     </div>
   )
