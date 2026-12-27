@@ -22,7 +22,8 @@ import {
 import { MEAL_TYPES, UNITS } from '../lib/types'
 import { ShareButton } from '../components/ShareButton'
 import { menuMessage } from '../lib/whatsapp'
-import type { Guest, MealType, MenuItem, MenuStatus, PrepType } from '../lib/types'
+import { CombosModal } from '../components/CombosModal'
+import type { Guest, MealType, MenuCombo, MenuItem, MenuStatus, PrepType } from '../lib/types'
 
 const STATUS_TABS: { key: MenuStatus | 'all'; label: string }[] = [
   { key: 'draft', label: 'Awaiting approval' },
@@ -66,6 +67,12 @@ export function MenuPage() {
   const [tab, setTab] = useState<MenuStatus | 'all'>('draft')
   const [search, setSearch] = useState('')
 
+  const [combos, setCombos] = useState<MenuCombo[]>([])
+  const [combosOpen, setCombosOpen] = useState(false)
+  /** The combo being added, and which of its dishes are wanted this time. */
+  const [combo, setCombo] = useState<MenuCombo | null>(null)
+  const [comboDishes, setComboDishes] = useState<string[]>([])
+
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<MenuItem | null>(null)
   const [form, setForm] = useState({ ...EMPTY })
@@ -82,13 +89,16 @@ export function MenuPage() {
     Promise.all([
       supabase.from('menu_items').select(SELECT).order('serve_date', { nullsFirst: false }),
       supabase.from('guests').select('*').order('arrival_date'),
-    ]).then(([menuRes, guestRes]) => {
+      supabase.from('menu_combos').select('id, name, dishes, created_by').order('name'),
+    ]).then(([menuRes, guestRes, comboRes]) => {
       if (!active) return
       if (menuRes.error) toast.error(errorMessage(menuRes.error))
       // The client cannot infer a select string with this many embeds, so the
       // shape is asserted here instead.
       setItems((menuRes.data ?? []) as unknown as MenuItem[])
+      if (comboRes.error) toast.error(errorMessage(comboRes.error))
       setGuests((guestRes.data ?? []) as Guest[])
+      setCombos((comboRes.data ?? []) as MenuCombo[])
       setLoading(false)
     })
     return () => {
@@ -115,6 +125,11 @@ export function MenuPage() {
     [items],
   )
 
+  const knownDishes = useMemo(
+    () => [...new Set(items.map((i) => i.dish_name.trim()))].sort(),
+    [items],
+  )
+
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: items.length }
     items.forEach((i) => {
@@ -128,8 +143,14 @@ export function MenuPage() {
     [visible],
   )
 
+  const pickCombo = (next: MenuCombo | null) => {
+    setCombo(next)
+    setComboDishes(next?.dishes ?? [])
+  }
+
   const openCreate = (day = todayISO()) => {
     setEditing(null)
+    pickCombo(null)
     setForm({ ...EMPTY, cook_person: profile?.id ?? '', serve_date: day })
     setFormOpen(true)
   }
@@ -142,6 +163,7 @@ export function MenuPage() {
 
   const openEdit = (item: MenuItem) => {
     setEditing(item)
+    pickCombo(null)
     setForm({
       dish_name: item.dish_name,
       meal_type: item.meal_type,
@@ -161,6 +183,10 @@ export function MenuPage() {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (combo && comboDishes.length === 0) {
+      toast.error('Tick at least one dish.')
+      return
+    }
     setSaving(true)
 
     const outside = form.homemade_or_outside === 'outside'
@@ -187,9 +213,20 @@ export function MenuPage() {
       } else {
         const { error } = await supabase
           .from('menu_items')
-          .insert({ ...payload, suggested_by: profile?.id, status: 'draft' })
+          .insert(
+            (combo ? comboDishes : [payload.dish_name]).map((dish_name) => ({
+              ...payload,
+              dish_name,
+              suggested_by: profile?.id,
+              status: 'draft',
+            })),
+          )
         if (error) throw error
-        toast.success('Suggestion sent to the head of family.')
+        toast.success(
+          combo
+            ? `${comboDishes.length} ${comboDishes.length === 1 ? 'dish' : 'dishes'} added from ${combo.name}.`
+            : 'Suggestion sent to the head of family.',
+        )
       }
       closeForm()
       reload()
@@ -278,6 +315,9 @@ export function MenuPage() {
             label="Send menu"
             className="disabled:opacity-50"
           />
+          <Button variant="secondary" onClick={() => setCombosOpen(true)}>
+            🍱 Combos
+          </Button>
           <Button onClick={() => openCreate()}>+ Suggest a dish</Button>
         </div>
       </header>
@@ -355,6 +395,14 @@ export function MenuPage() {
         </div>
       )}
 
+      <CombosModal
+        open={combosOpen}
+        onClose={() => setCombosOpen(false)}
+        combos={combos}
+        knownDishes={knownDishes}
+        onChanged={reload}
+      />
+
       {/* ----------------------------------------------------------- form */}
       <Modal
         open={formOpen}
@@ -373,14 +421,63 @@ export function MenuPage() {
         }
       >
         <form id="menu-form" onSubmit={save} className="space-y-4">
-          <Field label="Dish name" required>
-            <Input
-              value={form.dish_name}
-              onChange={(e) => setForm({ ...form, dish_name: e.target.value })}
-              required
-              placeholder="Chicken Biryani"
-            />
-          </Field>
+          {!editing && combos.length > 0 && (
+            <Field label="One dish or a combo?">
+              <Select
+                value={combo?.id ?? ''}
+                onChange={(e) => pickCombo(combos.find((c) => c.id === e.target.value) ?? null)}
+              >
+                <option value="">One dish</option>
+                {combos.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    🍱 {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+
+          {combo ? (
+            <fieldset>
+              <legend className="label">Dishes in this combo</legend>
+              <div className="flex flex-wrap gap-2">
+                {combo.dishes.map((dish) => (
+                  <label
+                    key={dish}
+                    className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ring-1 ring-inset transition ${
+                      comboDishes.includes(dish)
+                        ? 'bg-palm-50 text-palm-800 ring-palm-500'
+                        : 'bg-white text-slate-500 ring-sand-200'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-palm-600"
+                      checked={comboDishes.includes(dish)}
+                      onChange={() =>
+                        setComboDishes((all) =>
+                          combo.dishes.filter((x) => (x === dish ? !all.includes(x) : all.includes(x))),
+                        )
+                      }
+                    />
+                    <bdi>{dish}</bdi>
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Each is added as its own dish. Quantity and cost can be set with Edit afterwards.
+              </p>
+            </fieldset>
+          ) : (
+            <Field label="Dish name" required>
+              <Input
+                value={form.dish_name}
+                onChange={(e) => setForm({ ...form, dish_name: e.target.value })}
+                required
+                placeholder="Chicken Biryani"
+              />
+            </Field>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Meal">
@@ -491,6 +588,7 @@ export function MenuPage() {
             </Field>
           )}
 
+          {!combo && (
           <div className="grid grid-cols-3 gap-3">
             <Field label="Quantity">
               <Input
@@ -521,6 +619,7 @@ export function MenuPage() {
               />
             </Field>
           </div>
+          )}
 
           <Field label="Notes">
             <Textarea

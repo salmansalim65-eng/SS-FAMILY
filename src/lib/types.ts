@@ -191,6 +191,14 @@ export interface MenuItem {
   guest?: Pick<Guest, 'id' | 'name'> | null
 }
 
+/** A few dishes saved under one name, added to the menu together. */
+export interface MenuCombo {
+  id: string
+  name: string
+  dishes: string[]
+  created_by: string | null
+}
+
 export interface Task {
   id: string
   title: string
