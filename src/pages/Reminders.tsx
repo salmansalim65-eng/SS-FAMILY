@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import { supabase, errorMessage } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { useReload } from '../lib/hooks'
+import { useReload, useUsers } from '../lib/hooks'
 import { d, fmtDate, titleCase, todayISO } from '../lib/format'
 import {
   Badge,
@@ -28,12 +29,14 @@ const REPEATS: [ReminderRepeat, string][] = [
   ['yearly', 'Every year'],
 ]
 
-const EMPTY = { title: '', note: '', date: '', time: '09:00', repeats: 'none' as ReminderRepeat }
+const EMPTY = { title: '', note: '', date: '', time: '09:00', repeats: 'none' as ReminderRepeat, also: [] as string[] }
 
 const when = (value: string) => fmtDate(value, "EEE dd MMM yyyy 'at' h:mm a")
 
-/** Reminders the family writes itself; every head and member is notified. */
+/** A reminder goes to whoever makes it, and to anyone else they pick. */
 export function RemindersPage() {
+  const { profile, isHead } = useAuth()
+  const { users } = useUsers()
   const toast = useToast()
   const [tick, reload] = useReload()
 
@@ -86,6 +89,7 @@ export function RemindersPage() {
       date: format(at, 'yyyy-MM-dd'),
       time: format(at, 'HH:mm'),
       repeats: item.repeats,
+      also: item.also_notify,
     })
     setFormOpen(true)
   }
@@ -110,6 +114,7 @@ export function RemindersPage() {
       note: form.note.trim() || null,
       first_at: at.toISOString(),
       repeats: form.repeats,
+      also_notify: form.also,
     }
     const { error } = editing
       ? await supabase.from('reminders').update(payload).eq('id', editing.id)
@@ -119,7 +124,7 @@ export function RemindersPage() {
       toast.error(errorMessage(error))
       return
     }
-    toast.success(editing ? 'Reminder updated.' : 'Reminder set. The whole family will be notified.')
+    toast.success(editing ? 'Reminder updated.' : 'Reminder set.')
     setFormOpen(false)
     reload()
   }
@@ -137,6 +142,18 @@ export function RemindersPage() {
     toast.success('Reminder deleted.')
     reload()
   }
+
+  const others = users.filter((u) => u.id !== profile?.id)
+  const nameOf = (id: string | null) =>
+    id === profile?.id ? 'You' : (users.find((u) => u.id === id)?.name ?? 'Someone')
+  const isMine = (item: Reminder) =>
+    item.created_by === profile?.id || (item.created_by === null && isHead)
+
+  const toggle = (id: string) =>
+    setForm((f) => ({
+      ...f,
+      also: f.also.includes(id) ? f.also.filter((x) => x !== id) : [...f.also, id],
+    }))
 
   const row = (item: Reminder) => (
     <Card
@@ -157,15 +174,21 @@ export function RemindersPage() {
           {when(item.next_at ?? item.first_at)}
           {item.repeats !== 'none' && <Badge tone="blue">🔁 {titleCase(item.repeats)}</Badge>}
         </p>
+        <p className="mt-1 text-xs text-slate-500">
+          👤 {[...new Set([item.created_by, ...item.also_notify])].map(nameOf).join(', ')}
+          {!isMine(item) && ` · from ${nameOf(item.created_by)}`}
+        </p>
       </div>
-      <div className="flex flex-none gap-2">
-        <Button size="sm" variant="secondary" onClick={() => openEdit(item)}>
-          Edit
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setDeleting(item)}>
-          Delete
-        </Button>
-      </div>
+      {isMine(item) && (
+        <div className="flex flex-none gap-2">
+          <Button size="sm" variant="secondary" onClick={() => openEdit(item)}>
+            Edit
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDeleting(item)}>
+            Delete
+          </Button>
+        </div>
+      )}
     </Card>
   )
 
@@ -174,7 +197,7 @@ export function RemindersPage() {
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800">Reminders</h1>
-          <p className="text-sm text-slate-500">Everyone in the family is notified at the time you set.</p>
+          <p className="text-sm text-slate-500">You are notified at the time you set, with anyone else you pick.</p>
         </div>
         <Button onClick={openCreate}>+ Add reminder</Button>
       </header>
@@ -185,7 +208,7 @@ export function RemindersPage() {
         <EmptyState
           icon="⏰"
           title="No reminders yet"
-          description="Medicine, a bill, a phone call: write it once and the family is told on time."
+          description="Medicine, a bill, a phone call: write it once and be told on time."
         />
       ) : (
         <>
@@ -266,6 +289,32 @@ export function RemindersPage() {
               ))}
             </Select>
           </Field>
+          {others.length > 0 && (
+            <fieldset>
+              <legend className="label">Also remind</legend>
+              <div className="flex flex-wrap gap-2">
+                {others.map((u) => (
+                  <label
+                    key={u.id}
+                    className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ring-1 ring-inset transition ${
+                      form.also.includes(u.id)
+                        ? 'bg-palm-50 text-palm-800 ring-palm-500'
+                        : 'bg-white text-slate-600 ring-sand-200'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-palm-600"
+                      checked={form.also.includes(u.id)}
+                      onChange={() => toggle(u.id)}
+                    />
+                    {u.name}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">You always get it yourself.</p>
+            </fieldset>
+          )}
           <Field label="Note">
             <Textarea
               aria-label="Note"
@@ -282,7 +331,7 @@ export function RemindersPage() {
       <ConfirmDialog
         open={deleting !== null}
         title="Delete reminder"
-        message={`Delete "${deleting?.title ?? ''}"? Nobody will be reminded of it again.`}
+        message={`Delete "${deleting?.title ?? ''}"? Nobody will be reminded of it.`}
         confirmLabel="Delete"
         destructive
         busy={busyDelete}

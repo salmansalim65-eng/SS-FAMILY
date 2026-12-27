@@ -335,6 +335,8 @@ export interface Reminder {
   next_at: string | null
   last_sent_at: string | null
   created_by: string | null
+  /** Who is told besides the person who made it. */
+  also_notify: string[]
 }
 
 export interface AppNotification {
