@@ -145,6 +145,10 @@ share, and is offered as a suggestion next time.
 When the cook later marks the task complete, the menu item follows it to `COMPLETED`.
 Moving a task to *in progress* moves the dish to *in progress* too.
 
+**Combos** save a few dishes under one name, each with who makes it (`menu_combos`).
+Picking one in the dish form adds each dish to the menu separately, for the same day, meal
+and visit; who makes each can still be changed for that day.
+
 ### 3 · Basket → send → the driver's list
 
 Shopping works like ordering online. Everything you tick lands in **your basket**,
