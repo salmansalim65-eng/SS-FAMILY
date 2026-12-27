@@ -319,7 +319,23 @@ export type NotificationType =
   | 'shopping_updated'
   | 'shopping_purchased'
   | 'guest_arriving'
+  | 'reminder'
   | 'system'
+
+export type ReminderRepeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
+
+export interface Reminder {
+  id: string
+  title: string
+  note: string | null
+  /** The date and time that was chosen; repeats are counted from it. */
+  first_at: string
+  repeats: ReminderRepeat
+  /** Null once a single reminder has been sent. */
+  next_at: string | null
+  last_sent_at: string | null
+  created_by: string | null
+}
 
 export interface AppNotification {
   id: string
