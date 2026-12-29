@@ -48,10 +48,12 @@ const STRIPS = [
 export function Header({
   showSettings = true,
   screen = "all",
+  showSessionShortcuts = false,
   children,
 }: {
   showSettings?: boolean;
   screen?: Screen;
+  showSessionShortcuts?: boolean;
   children?: React.ReactNode;
 }) {
   const [now, setNow] = useState<Date | null>(null);
@@ -129,89 +131,120 @@ export function Header({
   return (
     <header className="sticky top-0 z-30 -mx-4 bg-bg/80 px-4 pb-2 pt-2 backdrop-blur sm:-mx-6 sm:px-6">
       {/* A thin coloured strip; the shared buttons are re-tinted to sit on it. */}
-      <div style={{ backgroundImage: strip.bg }} className="relative flex items-center gap-2 rounded-2xl px-2 py-1 text-white shadow-sm sm:gap-3 sm:px-3 [&_a]:border-white/25 [&_a]:bg-white/15 [&_a:hover]:bg-white/25 [&_button]:border-white/25 [&_button]:bg-white/15 [&_button]:text-white [&_button:hover]:bg-white/25">
-        <SidebarToggle />
-        <div className="min-w-0 flex-1">
-          {children ?? <p className="truncate text-sm font-semibold">SS Dashboard</p>}
-        </div>
-        <p className="shrink-0 truncate text-xs text-white/85 sm:text-sm" suppressHydrationWarning>
-          {now ? (
-            <>
-              <span className="hidden md:inline">{fmt.date.format(now)}</span>
-              <span className="hidden sm:inline md:hidden">{fmt.shortDate.format(now)}</span>
-              <span className="mx-1.5 hidden text-white/50 sm:inline">·</span>
-              <span className="font-semibold tabular-nums text-white">
-                <span className="hidden md:inline">{fmt.time.format(now)}</span>
-                <span className="md:hidden">{fmt.shortTime.format(now)}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setZoneMenu((v) => !v)}
-                title="Time zone — click to change"
-                className="ml-1 hidden rounded px-1 text-[10px] text-white/80 underline decoration-dotted underline-offset-2 sm:inline !border-0 !bg-transparent hover:!bg-white/20"
-              >
-                {zoneLabel(zone)}
-              </button>
-            </>
-          ) : (
-            "\u00a0"
-          )}
-        </p>
-        {zoneMenu && (
-          <div className="absolute right-2 top-full z-50 mt-1 w-72 rounded-xl border border-line bg-surface p-2 text-sm text-fg shadow-xl [&_button]:!border-0 [&_button]:!bg-transparent [&_button]:!text-fg [&_button:hover]:!bg-surface-2">
-            <p className="px-2 pb-1 text-xs text-muted">Time zone for the clock, calendar and tasks (this browser)</p>
-            {TZ_CHOICES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  setZonePreference(c.id);
-                  setPref(c.id);
-                  setZoneMenu(false);
-                  requestDashboardRefresh();
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left"
-              >
-                <span>{c.label}</span>
-                {pref === c.id && <span aria-hidden>✓</span>}
-              </button>
-            ))}
-            <p className="px-2 pt-1 text-[11px] text-muted">Now showing: {zone}</p>
+      <div style={{ backgroundImage: strip.bg }} className="flex flex-col gap-1.5 rounded-2xl px-2 py-1 text-white shadow-sm sm:px-3 2xl:flex-row 2xl:items-center [&_a]:border-white/25 [&_a]:bg-white/15 [&_a:hover]:bg-white/25 [&_button]:border-white/25 [&_button]:bg-white/15 [&_button]:text-white [&_button:hover]:bg-white/25">
+        <div className="relative flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <SidebarToggle />
+          <div className="min-w-0 flex-1">
+            {children ?? <p className="truncate text-sm font-semibold">SS Dashboard</p>}
           </div>
-        )}
-        <span aria-hidden className="hidden h-6 w-px bg-white/30 sm:block" />
-        <button
-          type="button"
-          onClick={() => setPicking((x) => !x)}
-          aria-label="Strip colours"
-          aria-expanded={picking}
-          title="Strip colours"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full border text-sm"
-        >
-          🎨
-        </button>
-        {controls}
-        {picking && (
-          <div className="absolute right-2 top-full z-40 mt-2 w-72 rounded-2xl border border-line bg-surface p-3 text-fg shadow-xl" role="dialog" aria-label="Strip colours">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Strip colour</p>
-            <div className="grid grid-cols-2 gap-2">
-              {STRIPS.map((x) => (
-                <span
-                  key={x.key}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => pickStrip(x)}
-                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && pickStrip(x)}
-                  className={`cursor-pointer rounded-xl p-1 text-left text-xs ${strip.key === x.key ? "ring-2 ring-accent" : "hover:bg-surface-2"}`}
-                >
-                  <span className="block h-6 rounded-lg" style={{ backgroundImage: x.bg }} />
-                  <span className="mt-1 block px-0.5 font-medium">{x.name}</span>
+          <p className="shrink-0 truncate text-xs text-white/85 sm:text-sm" suppressHydrationWarning>
+            {now ? (
+              <>
+                <span className="hidden md:inline">{fmt.date.format(now)}</span>
+                <span className="hidden sm:inline md:hidden">{fmt.shortDate.format(now)}</span>
+                <span className="mx-1.5 hidden text-white/50 sm:inline">·</span>
+                <span className="font-semibold tabular-nums text-white">
+                  <span className="hidden md:inline">{fmt.time.format(now)}</span>
+                  <span className="md:hidden">{fmt.shortTime.format(now)}</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setZoneMenu((v) => !v)}
+                  title="Time zone — click to change"
+                  className="ml-1 hidden rounded px-1 text-[10px] text-white/80 underline decoration-dotted underline-offset-2 sm:inline !border-0 !bg-transparent hover:!bg-white/20"
+                >
+                  {zoneLabel(zone)}
+                </button>
+              </>
+            ) : (
+              "\u00a0"
+            )}
+          </p>
+          {zoneMenu && (
+            <div className="absolute right-2 top-full z-50 mt-1 w-72 rounded-xl border border-line bg-surface p-2 text-sm text-fg shadow-xl [&_button]:!border-0 [&_button]:!bg-transparent [&_button]:!text-fg [&_button:hover]:!bg-surface-2">
+              <p className="px-2 pb-1 text-xs text-muted">Time zone for the clock, calendar and tasks (this browser)</p>
+              {TZ_CHOICES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setZonePreference(c.id);
+                    setPref(c.id);
+                    setZoneMenu(false);
+                    requestDashboardRefresh();
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left"
+                >
+                  <span>{c.label}</span>
+                  {pref === c.id && <span aria-hidden>✓</span>}
+                </button>
               ))}
+              <p className="px-2 pt-1 text-[11px] text-muted">Now showing: {zone}</p>
             </div>
-          </div>
-        )}
+          )}
+          <span aria-hidden className="hidden h-6 w-px bg-white/30 sm:block" />
+          <button
+            type="button"
+            onClick={() => setPicking((x) => !x)}
+            aria-label="Strip colours"
+            aria-expanded={picking}
+            title="Strip colours"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full border text-sm"
+          >
+            🎨
+          </button>
+          {controls}
+          {picking && (
+            <div className="absolute right-2 top-full z-40 mt-2 w-72 rounded-2xl border border-line bg-surface p-3 text-fg shadow-xl" role="dialog" aria-label="Strip colours">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Strip colour</p>
+              <div className="grid grid-cols-2 gap-2">
+                {STRIPS.map((x) => (
+                  <span
+                    key={x.key}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => pickStrip(x)}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && pickStrip(x)}
+                    className={`cursor-pointer rounded-xl p-1 text-left text-xs ${strip.key === x.key ? "ring-2 ring-accent" : "hover:bg-surface-2"}`}
+                  >
+                    <span className="block h-6 rounded-lg" style={{ backgroundImage: x.bg }} />
+                    <span className="mt-1 block px-0.5 font-medium">{x.name}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        {showSessionShortcuts && <SessionShortcuts />}
       </div>
     </header>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0">
+      <rect x="9" y="2" width="6" height="13" rx="3" />
+      <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6" />
+    </svg>
+  );
+}
+
+function SessionShortcuts() {
+  const button = "flex min-h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-sm";
+
+  return (
+    <nav aria-label="Session shortcuts" className="grid shrink-0 grid-cols-3 gap-1.5 sm:flex 2xl:ms-2">
+      <a href="https://erp.rolemodel.pk/meetings" target="_blank" rel="noopener noreferrer" className={button}>
+        <MicIcon /> Meeting
+      </a>
+      <a href="https://ssa-delta-one.vercel.app/class-notes" target="_blank" rel="noopener noreferrer" className={button}>
+        <MicIcon /> Class
+      </a>
+      <a href="https://ssa-delta-one.vercel.app/lectures" target="_blank" rel="noopener noreferrer" className={button}>
+        <MicIcon /> Lecture
+      </a>
+    </nav>
   );
 }

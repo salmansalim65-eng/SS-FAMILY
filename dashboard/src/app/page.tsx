@@ -49,9 +49,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
   return (
     <SidebarLayout groups={[projects, personal]}>
       <main className="w-full space-y-6 px-4 pb-10 sm:px-6">
-        <Header screen={screen} />
-
-        {screen !== "projects" && <SessionShortcuts />}
+        <Header screen={screen} showSessionShortcuts={screen !== "projects"} />
 
         {/* The day at a glance: this week's schedule, to-do and notes side by side. */}
         {screen !== "projects" && (
@@ -85,42 +83,5 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
         )}
       </main>
     </SidebarLayout>
-  );
-}
-
-function SessionShortcuts() {
-  const button =
-    "flex min-h-11 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-center text-sm font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-
-  return (
-    <nav
-      aria-label="میٹنگ، کلاس اور لیکچر"
-      lang="ur"
-      dir="rtl"
-      className="grid grid-cols-3 gap-2 sm:flex sm:justify-start sm:gap-3"
-    >
-      <a
-        href="https://erp.rolemodel.pk/meetings"
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`${button} hover:bg-surface-2`}
-      >
-        میٹنگ شروع کریں
-      </a>
-      <a
-        href="https://ssa-delta-one.vercel.app/class-notes"
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`${button} hover:bg-surface-2`}
-      >
-        کلاس سنیں
-      </a>
-      <div className="flex flex-col items-stretch">
-        <button type="button" disabled className={`${button} cursor-not-allowed opacity-60`}>
-          لیکچر دیں
-        </button>
-        <span className="mt-1 text-center text-xs text-muted">ابھی فعال نہیں</span>
-      </div>
-    </nav>
   );
 }
