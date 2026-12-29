@@ -242,9 +242,9 @@ function SessionShortcuts() {
       <a href="https://ssa-delta-one.vercel.app/class-notes" target="_blank" rel="noopener noreferrer" className={button}>
         <MicIcon /> Class
       </a>
-      <button type="button" disabled title="Lecture is not set up yet" className={`${button} cursor-not-allowed opacity-60`}>
+      <a href="https://ssa-delta-one.vercel.app/lectures" target="_blank" rel="noopener noreferrer" className={button}>
         <MicIcon /> Lecture
-      </button>
+      </a>
     </nav>
   );
 }
