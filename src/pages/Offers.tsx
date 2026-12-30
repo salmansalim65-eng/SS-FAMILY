@@ -24,6 +24,22 @@ const SHORT_LIST = 4
 const STORE_TONE = { Panda: 'blue', Bindawood: 'yellow', LuLu: 'red', Danube: 'purple' } as const satisfies Record<OfferStore, string>
 const EMPTY = { name: '', also: '', not: '' }
 
+/** Supabase answers with at most 1,000 rows, which a long list goes past. */
+async function allHits() {
+  const data: OfferHit[] = []
+  for (;;) {
+    const page = await supabase
+      .from('offer_hits')
+      .select('*')
+      .order('watch_id')
+      .order('offer_id')
+      .range(data.length, data.length + 999)
+    if (page.error) return { data, error: page.error }
+    data.push(...(page.data as OfferHit[]))
+    if (page.data.length < 1000) return { data, error: null }
+  }
+}
+
 /** The family's standing list, and what on it the supermarkets have on offer. */
 export function OffersPage() {
   const { profile, isHead } = useAuth()
@@ -47,14 +63,14 @@ export function OffersPage() {
     let active = true
     void Promise.all([
       supabase.from('offer_watch').select('*').order('name'),
-      supabase.from('offer_hits').select('*'),
+      allHits(),
       supabase.from('offer_check').select('ok_at, error').maybeSingle(),
     ]).then(([listRes, hitRes, checkRes]) => {
       if (!active) return
       const error = listRes.error ?? hitRes.error ?? checkRes.error
       if (error) toast.error(errorMessage(error))
       setList((listRes.data ?? []) as OfferWatch[])
-      setHits((hitRes.data ?? []) as OfferHit[])
+      setHits(hitRes.data)
       setChecked(checkRes.data)
       setLoading(false)
     })
@@ -215,17 +231,17 @@ export function OffersPage() {
                     <Card key={item.id} accent="bg-palm-500" className="p-4 pl-5">
                       <div className="flex items-center justify-between gap-2">
                         <h2 className="min-w-0 break-words font-bold text-slate-800">
-                          <bdi>{item.name}</bdi>{' '}
-                          <span className="text-xs font-medium text-slate-500">
-                            {OFFER_STORES
-                              .map((store) => [all.filter((h) => h.store === store).length, store] as const)
-                              .filter(([n]) => n > 0)
-                              .map(([n, store]) => `${n} at ${store}`)
-                              .join(' · ')}
-                          </span>
+                          <bdi>{item.name}</bdi>
                         </h2>
                         {buttons(item)}
                       </div>
+                      <p className="text-xs font-medium text-slate-500">
+                          {OFFER_STORES
+                            .map((store) => [all.filter((h) => h.store === store).length, store] as const)
+                            .filter(([n]) => n > 0)
+                            .map(([n, store]) => `${n} at ${store}`)
+                            .join(' · ')}
+                        </p>
                       <ul className="divide-y divide-sand-100">{shown.map(offerRow)}</ul>
                       {all.length > SHORT_LIST && (
                         <button
