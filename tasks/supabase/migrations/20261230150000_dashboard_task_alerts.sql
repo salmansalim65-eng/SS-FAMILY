@@ -2,8 +2,8 @@
 --
 -- 1. When someone ticks a task done (or opens it again), the task's creator and the project's owners get a
 --    notification, as they already do for a comment or a later due date. Not the person who did it.
--- 2. The SS Dashboard shows SS's unread notifications of that kind (completed, reopened, comment, postponed) above
---    its task list, read through the same key as dashboard_tasks, and marks them read (in Task Hub's bell too).
+-- 2. The SS Dashboard reads SS's unread notifications of that kind (completed, reopened, comment, postponed)
+--    through the same key as dashboard_tasks, and marks them read. Read here = read in Task Hub's bell too.
 
 create or replace function public.notify_task_done()
 returns trigger
@@ -38,8 +38,8 @@ create trigger tasks_notify_done
   after update of done on public.tasks
   for each row execute function public.notify_task_done();
 
--- What the dashboard shows above SS's tasks: work others did on SS's tasks, unread, last 30 days.
-create or replace function public.dashboard_task_alerts(p_key text)
+-- What the dashboard's 🔔 shows: work others did on SS's tasks, unread, last 30 days.
+create or replace function public.home_dashboard_inbox(p_key text)
 returns jsonb
 language plpgsql
 stable
@@ -51,27 +51,29 @@ declare
 begin
   perform public.home_dashboard_check(p_key);
   v_owner := public.home_dashboard_owner();
-  return coalesce((
-    select jsonb_agg(jsonb_build_object(
-             'id', n.id,
-             'kind', n.kind,
-             'title', n.title,
-             'body', nullif(n.body, ''),
-             'task_id', n.task_id,
-             'at', n.created_at)
-           order by n.created_at desc)
-      from (select * from public.notifications
-             where user_id = v_owner and read_at is null
-               and kind in ('completed', 'reopened', 'comment', 'postponed')
-               and actor_id is distinct from v_owner
-               and created_at > now() - interval '30 days'
-             order by created_at desc
-             limit 30) n), '[]'::jsonb);
+  return jsonb_build_object(
+    'authorizations', '[]'::jsonb,
+    'alerts', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', n.id,
+               'title', n.title,
+               'body', nullif(n.body, ''),
+               'link', coalesce(n.link, case when n.project_id is not null
+                                             then '/p/' || n.project_id || coalesce('?task=' || n.task_id, '') end),
+               'at', n.created_at)
+             order by n.created_at desc)
+        from (select * from public.notifications
+               where user_id = v_owner and read_at is null
+                 and kind in ('completed', 'reopened', 'comment', 'postponed')
+                 and actor_id is distinct from v_owner
+                 and created_at > now() - interval '30 days'
+               order by created_at desc
+               limit 30) n), '[]'::jsonb));
 end;
 $$;
 
--- Marks one of those alerts read, or all of them when p_id is null. Read here = read in Task Hub's bell too.
-create or replace function public.dashboard_task_alert_read(p_key text, p_id uuid)
+-- Marks one of those alerts read, or all of them when p_id is null.
+create or replace function public.home_dashboard_alert_read(p_key text, p_id uuid)
 returns void
 language plpgsql
 security definer
@@ -88,7 +90,7 @@ end;
 $$;
 
 revoke all on function public.notify_task_done() from public, anon, authenticated;
-revoke all on function public.dashboard_task_alerts(text) from public;
-revoke all on function public.dashboard_task_alert_read(text, uuid) from public;
-grant execute on function public.dashboard_task_alerts(text) to anon, authenticated;
-grant execute on function public.dashboard_task_alert_read(text, uuid) to anon, authenticated;
+revoke all on function public.home_dashboard_inbox(text) from public;
+revoke all on function public.home_dashboard_alert_read(text, uuid) from public;
+grant execute on function public.home_dashboard_inbox(text) to anon, authenticated;
+grant execute on function public.home_dashboard_alert_read(text, uuid) to anon, authenticated;
