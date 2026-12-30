@@ -7,7 +7,7 @@ import type { InboxAlert, InboxAuthorization, InboxSection } from "@/lib/inbox";
 import { onDashboardRefresh, requestDashboardRefresh } from "@/lib/refresh-event";
 import { AppGlyph } from "./app-icon";
 
-// 🔔 in the top strip: SS's approvals and alerts from SSA, RMI and MBL, and Task Hub's news on SS's tasks.
+// 🔔 in the top strip: SS's approvals and alerts from SSA, RMI and MBL.
 // SSA and RMI documents can be approved here; MBL opens MBL (its own sign-in
 // and MFA). New items also ring as browser notifications.
 
@@ -264,7 +264,7 @@ function InboxPanel({
             [0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-surface-2" />)
           ) : (
             <>
-              {sections.filter((s) => !(tab === "approvals" && s.project === "SSTASKS")).map((s) => {
+              {sections.map((s) => {
               const items = tab === "approvals" ? s.authorizations : s.alerts;
               return (
                 <section key={s.project} className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
