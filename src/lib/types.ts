@@ -334,6 +334,7 @@ export type NotificationType =
   | 'shopping_purchased'
   | 'guest_arriving'
   | 'reminder'
+  | 'offer'
   | 'system'
 
 export type ReminderRepeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
@@ -351,6 +352,29 @@ export interface Reminder {
   created_by: string | null
   /** Who is told besides the person who made it. */
   also_notify: string[]
+}
+
+/** A thing the family always buys, looked for in the weekly offers. */
+export interface OfferWatch {
+  id: string
+  name: string
+  also: string[]
+  /** An offer with one of these words is not what was meant. */
+  not_words: string[]
+  created_by: string | null
+}
+
+/** One product on offer that matches something on the list. */
+export interface OfferHit {
+  watch_id: string
+  offer_id: string
+  store: 'Panda' | 'Bindawood'
+  name: string
+  name_ar: string
+  price: number
+  old_price: number | null
+  valid_until: string
+  page_url: string
 }
 
 export interface AppNotification {

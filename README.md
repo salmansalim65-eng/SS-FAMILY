@@ -240,7 +240,15 @@ from Bindawood, chicken from Panda — which you can change per item before send
 Missing something? "+ Add item" still takes a free-text entry, and the head can add it
 to the catalogue for next time.
 
-### 6 · Reminders
+### 6 · Offers
+
+**Offers** (in Shopping, and in the menu) holds one standing list of what the family
+always buys. Three times a day the `weekly-offers` function reads the Panda and
+Bindawood flyers that 3orod.net types out, and the head and whoever added a thing are
+notified when it is on offer. *Order at Panda* copies the product's name and opens the
+shop; the order itself is placed there. Other cities' flyers are skipped.
+
+### 7 · Reminders
 
 The `reminders` edge function notifies assignees **1 day before** a task is due, the
 family **3 days before** a staying guest arrives and **1 day before** a dinner guest.
@@ -259,7 +267,7 @@ select jobname, schedule, active from cron.job;
 select status_code, content from net._http_response order by id desc limit 5;
 ```
 
-### 7 · Guest history
+### 8 · Guest history
 
 Every visit stays in `guests`. `guest_profiles` is the rolled-up record of one guest
 across all of them — how often they have come, how many nights, the room they usually
@@ -269,7 +277,7 @@ One field is deliberately **not** derived: `notes`. That is where the family wri
 what it has learned ("prefers the ground-floor room", "no chilli"), and the sync never
 touches it. Open **Guests → History** to read it before the next visit.
 
-### 8 · Recurring chores
+### 9 · Recurring chores
 
 A chore is a template, not a task: title, assignee, priority, and a frequency of
 daily, weekly (pick the weekday) or monthly (pick the day, 1–28, so it never skips a
@@ -282,7 +290,7 @@ one at any time; the head can also press "Run now" to generate immediately.
 
 ---
 
-### 9 · This week
+### 10 · This week
 
 `/week` puts seven days on one page: guests, dishes, tasks and reminders under each day.
 The **+** links on a day open the usual form with that date filled in (`?new=2026-12-31`)

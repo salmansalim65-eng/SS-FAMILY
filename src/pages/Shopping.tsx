@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -53,6 +54,7 @@ const EMPTY = {
 
 export function ShoppingPage() {
   const { profile, isDriver, isHead, isFamily } = useAuth()
+  const navigate = useNavigate()
   const toast = useToast()
   const [tick, reload] = useReload()
 
@@ -306,6 +308,11 @@ export function ShoppingPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!isDriver && (
+            <Button variant="secondary" onClick={() => navigate('/offers')}>
+              🏷️ Offers
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => window.print()}>
             🖨 Print
           </Button>
