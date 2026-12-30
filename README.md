@@ -242,8 +242,9 @@ to the catalogue for next time.
 
 ### 6 · Offers
 
-**Offers** (in Shopping, and in the menu) holds one standing list of what the family
-always buys. Three times a day the `weekly-offers` function reads the Panda,
+**Offers** (in Shopping, and in the menu) holds two lists: what is needed now, and
+everything the family buys in a month. *Bought* takes a thing off the first and leaves it
+on the second. Three times a day the `weekly-offers` function reads the Panda,
 Bindawood, LuLu and Danube flyers that 3orod.net types out, and the head and whoever added a thing are
 notified: every Wednesday evening with the cheapest shop for each thing, by the kilo,
 litre or piece, and on other days when a new offer appears. Noon and Keemart publish no

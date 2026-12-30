@@ -1,7 +1,7 @@
 -- ============================================================================
 -- SS-FAMILY :: this week's supermarket offers, checked against a list
 --
--- The family keeps one standing list of things it buys (offer_watch). The
+-- The family lists what it needs now and what it buys every month (offer_watch). The
 -- weekly-offers function reads the published flyers (store_offers) and
 -- send_offer_alerts() says which things on the list are on offer.
 -- ============================================================================
@@ -56,6 +56,9 @@ create table if not exists public.offer_watch (
   name       text not null check (length(btrim(name)) between 1 and 80),
   also       text[] not null default '{}' check (cardinality(also) <= 10),      -- other names for it
   not_words  text[] not null default '{}' check (cardinality(not_words) <= 20), -- "noodles" for chicken
+  needed     boolean not null default true,     -- to buy now
+  monthly    boolean not null default false,    -- bought every month; stays after it is bought
+  check (needed or monthly),
   unit       text check (unit in ('kg', 'L', 'pc')),   -- how it is compared; null = as most are sold
   created_by uuid default auth.uid() references public.users (id) on delete set null,
   created_at timestamptz not null default now()
@@ -149,7 +152,8 @@ grant select, delete on public.offer_prices to authenticated;
 grant insert (watch_id, store, price, size, unit, noted_at),
   update (watch_id, store, price, size, unit, noted_at) on public.offer_prices to authenticated;
 grant select, delete on public.offer_watch to authenticated;
-grant insert (name, also, not_words, unit), update (name, also, not_words, unit) on public.offer_watch to authenticated;
+grant insert (name, also, not_words, unit, needed, monthly),
+  update (name, also, not_words, unit, needed, monthly) on public.offer_watch to authenticated;
 
 drop policy if exists offer_pages_select on public.offer_pages;
 create policy offer_pages_select on public.offer_pages for select to authenticated using (public.is_family());
@@ -167,10 +171,10 @@ create policy offer_watch_insert on public.offer_watch for insert to authenticat
   with check (public.is_family() and created_by = auth.uid());
 drop policy if exists offer_watch_update on public.offer_watch;
 create policy offer_watch_update on public.offer_watch for update to authenticated
-  using (public.is_head() or (public.is_family() and created_by = auth.uid()));
+  using (public.is_family());   -- one shared list: anyone may mark a thing needed or bought
 drop policy if exists offer_watch_delete on public.offer_watch;
 create policy offer_watch_delete on public.offer_watch for delete to authenticated
-  using (public.is_head() or (public.is_family() and created_by = auth.uid()));
+  using (public.is_family());
 
 -- Whoever writes a thing down sees its offers on the page at once; only later
 -- ones are announced.
@@ -185,7 +189,7 @@ begin
   return null;
 end $$;
 drop trigger if exists offer_watch_seen on public.offer_watch;
-create trigger offer_watch_seen after insert or update on public.offer_watch
+create trigger offer_watch_seen after insert or update of name, also, not_words on public.offer_watch
   for each row execute function public.trg_offer_watch_seen();
 
 create or replace function public.save_offer_page(
@@ -233,7 +237,7 @@ begin
   end if;
 
   create temp table due on commit drop as
-    select w.id, w.name, w.created_by,
+    select w.id, w.name, w.created_by, w.needed,
            coalesce(
              (select b.store || ' SAR ' || trim_scale(b.unit_price)
                      || case b.unit when 'pc' then ' each' else '/' || b.unit end
@@ -249,7 +253,8 @@ begin
 
   for r in
     select u.id, count(*) as things,
-           (array_agg(d.name || ': ' || d.best order by d.name))[1:8] as lines
+           (array_agg(case when d.needed then '🛒 ' else '📋 ' end || d.name || ': ' || d.best
+                      order by d.needed desc, d.name))[1:12] as lines
     from public.users u join due d on u.role = 'head' or u.id = d.created_by
     where u.is_active and u.role in ('head', 'member')
     group by u.id
@@ -259,7 +264,7 @@ begin
       case when weekly then '🏷️ This week''s best prices'
            else '🏷️ New offers on ' || r.things || case when r.things = 1 then ' thing' else ' things' end
                 || ' you buy' end,
-      array_to_string(r.lines, E'\n') || case when r.things > 8 then E'\n+ ' || (r.things - 8) || ' more' else '' end,
+      array_to_string(r.lines, E'\n') || case when r.things > 12 then E'\n+ ' || (r.things - 12) || ' more' else '' end,
       'offer', null, '/offers');
     sent := sent + 1;
   end loop;

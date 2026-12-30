@@ -363,6 +363,10 @@ export interface OfferWatch {
   also: string[]
   /** An offer with one of these words is not what was meant. */
   not_words: string[]
+  /** To buy now. */
+  needed: boolean
+  /** Bought every month, so it stays listed after it is bought. */
+  monthly: boolean
   /** How shops are compared for it; null = as most of its offers are sold. */
   unit: OfferUnit | null
   created_by: string | null

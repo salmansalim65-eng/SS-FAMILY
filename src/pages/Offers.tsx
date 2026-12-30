@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { supabase, errorMessage } from '../lib/supabase'
-import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useReload } from '../lib/hooks'
 import { fmtDate } from '../lib/format'
@@ -17,6 +16,7 @@ import {
   SectionHeader,
   Select,
   Spinner,
+  Textarea,
 } from '../components/ui'
 import { NOTED_STORES, OFFER_STORES } from '../lib/types'
 import type {
@@ -29,9 +29,12 @@ import type {
   OfferWatch,
 } from '../lib/types'
 
-const SHORT_LIST = 4
+type List = 'needed' | 'monthly'
+
+/** How many offers a thing shows before "more". The monthly list is long, so it shows fewer. */
+const SHORT_LIST: Record<List, number> = { needed: 4, monthly: 1 }
 const STORE_TONE = { Panda: 'blue', Bindawood: 'yellow', LuLu: 'red', Danube: 'purple' } as const satisfies Record<OfferStore, string>
-const EMPTY = { name: '', also: '', not: '', unit: '' as OfferUnit | '' }
+const EMPTY = { name: '', also: '', not: '', unit: '' as OfferUnit | '', needed: true, monthly: false }
 
 /** Supabase answers with at most 1,000 rows, which a long list goes past. */
 async function allHits() {
@@ -49,9 +52,8 @@ async function allHits() {
   }
 }
 
-/** The family's standing list, and what on it the supermarkets have on offer. */
+/** What the family needs now and buys every month, and what of it is on offer. */
 export function OffersPage() {
-  const { profile, isHead } = useAuth()
   const toast = useToast()
   const [tick, reload] = useReload()
 
@@ -62,6 +64,8 @@ export function OffersPage() {
   const [noted, setNoted] = useState<OfferPrice[]>([])
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState<string[]>([])
+  const [view, setView] = useState<List>('needed')
+  const [many, setMany] = useState<{ ticked: string[]; typed: string } | null>(null)
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<OfferWatch | null>(null)
@@ -106,18 +110,22 @@ export function OffersPage() {
       .filter((h) => h.watch_id === id)
       .sort((a, b) => (cost(a) === cost(b) ? a.price - b.price : cost(a) - cost(b)))
   }
-  const onOffer = list.filter((w) => hits.some((h) => h.watch_id === w.id))
-  const waiting = list.filter((w) => !hits.some((h) => h.watch_id === w.id))
-  const isMine = (item: OfferWatch) => isHead || item.created_by === profile?.id
+  const shownList = list.filter((w) => w[view])
+  const onOffer = shownList.filter((w) => hits.some((h) => h.watch_id === w.id))
+  const waiting = shownList.filter((w) => !hits.some((h) => h.watch_id === w.id))
 
   const openForm = (item: OfferWatch | null) => {
     setEditing(item)
-    setForm(item ? { name: item.name, also: item.also.join(', '), not: item.not_words.join(', '), unit: item.unit ?? '' } : EMPTY)
+    setForm(item ? { name: item.name, also: item.also.join(', '), not: item.not_words.join(', '), unit: item.unit ?? '', needed: item.needed, monthly: item.monthly } : { ...EMPTY, needed: view === 'needed', monthly: view === 'monthly' })
     setFormOpen(true)
   }
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!form.needed && !form.monthly) {
+      toast.error('Tick at least one of the two lists.')
+      return
+    }
     setSaving(true)
     const name = form.name.trim()
     const payload = {
@@ -125,6 +133,8 @@ export function OffersPage() {
       also: splitWords(form.also).slice(0, 10),
       not_words: splitWords(form.not).slice(0, 20),
       unit: form.unit || null,
+      needed: form.needed,
+      monthly: form.monthly,
     }
     const { error } = editing
       ? await supabase.from('offer_watch').update(payload).eq('id', editing.id)
@@ -144,6 +154,70 @@ export function OffersPage() {
     const known = knownThing(form.name)
     if (!known || form.also || form.not || form.unit) return
     setForm((f) => ({ ...f, also: known.also.join(', '), not: known.not.join(', '), unit: known.unit }))
+  }
+
+  /** Bought: a monthly thing waits for next time, anything else is done with. */
+  const setNeeded = async (item: OfferWatch, needed: boolean) => {
+    const table = supabase.from('offer_watch')
+    const { error } =
+      needed || item.monthly
+        ? await table.update({ needed }).eq('id', item.id)
+        : await table.delete().eq('id', item.id)
+    if (error) {
+      toast.error(errorMessage(error))
+      return
+    }
+    toast.success(needed ? `${item.name} is on "Need now".` : `${item.name} is bought.`)
+    reload()
+  }
+
+  const isListed = (name: string) => list.some((w) => w.name.trim().toLowerCase() === name.trim().toLowerCase())
+
+  const saveMany = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!many) return
+    const seen = new Set<string>()
+    const names = [...many.ticked, ...splitWords(many.typed)].filter((name) => {
+      const key = name.toLowerCase()
+      if (seen.has(key) || name.length > 80) return false
+      seen.add(key)
+      return true
+    })
+    const added = names.filter((name) => !isListed(name))
+    const existing = list.filter((w) => !w.monthly && names.some((n) => n.toLowerCase() === w.name.trim().toLowerCase()))
+    if (added.length + existing.length === 0) {
+      toast.error(names.length ? 'All of these are on the monthly list already.' : 'Tick or write at least one thing.')
+      return
+    }
+    setSaving(true)
+    const results = await Promise.all([
+      added.length > 0 &&
+        supabase.from('offer_watch').insert(
+          added.map((name) => {
+            const known = knownThing(name)
+            return {
+              name,
+              also: (known?.also ?? []).slice(0, 10),
+              not_words: known?.not ?? [],
+              unit: known?.unit ?? null,
+              needed: false,
+              monthly: true,
+            }
+          }),
+        ),
+      existing.length > 0 &&
+        supabase.from('offer_watch').update({ monthly: true }).in('id', existing.map((w) => w.id)),
+    ])
+    setSaving(false)
+    const failed = results.find((r) => r && r.error)
+    if (failed && failed.error) {
+      toast.error(errorMessage(failed.error))
+      return
+    }
+    const n = added.length + existing.length
+    toast.success(`${n} ${n === 1 ? 'thing' : 'things'} added to the monthly list.`)
+    setMany(null)
+    reload()
   }
 
   const openPrice = (item: OfferWatch, store: NotedStore) => {
@@ -203,8 +277,7 @@ export function OffersPage() {
       .catch(() => undefined)
   }
 
-  const buttons = (item: OfferWatch) =>
-    isMine(item) && (
+  const buttons = (item: OfferWatch) => (
       <span className="flex flex-none items-center gap-1">
         <Button size="sm" variant="ghost" onClick={() => openForm(item)} aria-label={`Edit ${item.name}`}>
           Edit
@@ -234,7 +307,16 @@ export function OffersPage() {
             ))}
           </ol>
         )}
-        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+          {item.needed ? (
+            <Button size="sm" variant="secondary" onClick={() => void setNeeded(item, false)}>
+              ✓ Bought
+            </Button>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={() => void setNeeded(item, true)}>
+              🛒 Need it now
+            </Button>
+          )}
           <a href={noonSearch(item)} target="_blank" rel="noreferrer" className="font-semibold text-palm-700 underline">
             Look on Noon ↗
           </a>
@@ -296,32 +378,68 @@ export function OffersPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800">Offers</h1>
           <p className="text-sm text-slate-500">
-            Write what you buy once. Every Wednesday evening you are told which shop has it cheapest.
+            Every Wednesday evening you are told which shop is cheapest, and on other days when a new offer comes.
           </p>
         </div>
-        <Button onClick={() => openForm(null)}>+ Add to the list</Button>
+        <div className="flex flex-wrap gap-2">
+          {view === 'monthly' && (
+            <Button variant="secondary" onClick={() => setMany({ ticked: [], typed: '' })}>
+              + Add many
+            </Button>
+          )}
+          <Button onClick={() => openForm(null)}>+ Add</Button>
+        </div>
       </header>
+
+      <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-sand-100 p-1" role="tablist">
+        {(
+          [
+            ['needed', '🛒 Need now'],
+            ['monthly', '📋 Monthly list'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setView(key)}
+            className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+              view === key ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
+            }`}
+          >
+            {label} ({list.filter((w) => w[key]).length})
+          </button>
+        ))}
+      </div>
 
       {loading ? (
         <Spinner label="Loading offers" />
       ) : (
         <>
-          {list.length === 0 ? (
-            <EmptyState
-              icon="🏷️"
-              title="Nothing on the list yet"
-              description="Rice, oil, chicken, tissues: add the things you always buy."
-            />
+          {shownList.length === 0 ? (
+            view === 'needed' ? (
+              <EmptyState
+                icon="🛒"
+                title="Nothing needed right now"
+                description="Add what you want to buy, or pick it from the monthly list."
+              />
+            ) : (
+              <EmptyState
+                icon="📋"
+                title="The monthly list is empty"
+                description="Add everything you buy in a month at once. You are told whenever any of it is on offer."
+              />
+            )
           ) : (
             <>
               <SectionHeader icon="🏷️" title="On offer now" count={onOffer.length} />
               {onOffer.length === 0 && (
-                <p className="text-sm text-slate-500">Nothing on your list is on offer right now.</p>
+                <p className="text-sm text-slate-500">Nothing on this list is on offer right now.</p>
               )}
               <div className="space-y-3">
                 {onOffer.map((item) => {
                   const all = hitsOf(item.id)
-                  const shown = open.includes(item.id) ? all : all.slice(0, SHORT_LIST)
+                  const shown = open.includes(item.id) ? all : all.slice(0, SHORT_LIST[view])
                   return (
                     <Card key={item.id} accent="bg-palm-500" className="p-4 pl-5">
                       <div className="flex items-center justify-between gap-2">
@@ -338,7 +456,7 @@ export function OffersPage() {
                       </p>
                       {compare(item)}
                       <ul className="divide-y divide-sand-100">{shown.map(offerRow)}</ul>
-                      {all.length > SHORT_LIST && (
+                      {all.length > SHORT_LIST[view] && (
                         <button
                           className="text-sm font-semibold text-palm-700"
                           onClick={() =>
@@ -347,7 +465,7 @@ export function OffersPage() {
                             )
                           }
                         >
-                          {open.includes(item.id) ? 'Show fewer' : `+ ${all.length - SHORT_LIST} more`}
+                          {open.includes(item.id) ? 'Show fewer' : `+ ${all.length - SHORT_LIST[view]} more`}
                         </button>
                       )}
                     </Card>
@@ -392,7 +510,7 @@ export function OffersPage() {
       <Modal
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title={editing ? 'Edit' : 'Add to the list'}
+        title={editing ? 'Edit' : 'Add a thing'}
         footer={
           <>
             <Button variant="secondary" onClick={() => setFormOpen(false)} disabled={saving}>
@@ -425,6 +543,25 @@ export function OffersPage() {
               ))}
             </datalist>
           </Field>
+          <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
+            <legend className="label">Which list?</legend>
+            {(
+              [
+                ['needed', '🛒 Need now'],
+                ['monthly', '📋 Monthly list'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-palm-600"
+                  checked={form[key]}
+                  onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
           <Field label="Other names for it">
             <Input
               aria-label="Other names for it"
@@ -464,6 +601,61 @@ export function OffersPage() {
             </Select>
           </Field>
         </form>
+      </Modal>
+
+      <Modal
+        open={many !== null}
+        onClose={() => setMany(null)}
+        title="Add to the monthly list"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setMany(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="many-form" loading={saving}>
+              Add
+            </Button>
+          </>
+        }
+      >
+        {many && (
+          <form id="many-form" onSubmit={(e) => void saveMany(e)} className="space-y-4">
+            <fieldset>
+              <legend className="label">Tick what you buy</legend>
+              <div className="flex flex-wrap gap-2">
+                {COMMON_NAMES.filter((name) => !list.some((w) => w.monthly && w.name === name)).map((name) => {
+                  const on = many.ticked.includes(name)
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setMany({ ...many, ticked: on ? many.ticked.filter((x) => x !== name) : [...many.ticked, name] })
+                      }
+                      className={`rounded-xl px-3 py-2 text-sm font-semibold ring-1 ring-inset transition ${
+                        on ? 'bg-palm-50 text-palm-800 ring-palm-500' : 'bg-white text-slate-600 ring-sand-200'
+                      }`}
+                    >
+                      {on && '✓ '}
+                      {name}
+                    </button>
+                  )
+                })}
+              </div>
+            </fieldset>
+            <Field label="Anything else, one on each line">
+              <Textarea
+                aria-label="Anything else"
+                dir="auto"
+                rows={4}
+                value={many.typed}
+                onChange={(e) => setMany({ ...many, typed: e.target.value })}
+                placeholder={'Ketchup\nToothpaste'}
+              />
+            </Field>
+          </form>
+        )}
       </Modal>
 
       <Modal
