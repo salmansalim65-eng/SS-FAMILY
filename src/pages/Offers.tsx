@@ -52,7 +52,7 @@ async function allHits() {
   }
 }
 
-/** What the family needs now and buys every month, and what of it is on offer. */
+/** What I need now and buy every month, and what of it is on offer. Everyone has their own lists. */
 export function OffersPage() {
   const toast = useToast()
   const [tick, reload] = useReload()
@@ -378,7 +378,7 @@ export function OffersPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800">Offers</h1>
           <p className="text-sm text-slate-500">
-            Every Wednesday morning the new offers are read and you are told which shop is cheapest.
+            This list is yours alone. Every Wednesday morning you are told which shop is cheapest.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
