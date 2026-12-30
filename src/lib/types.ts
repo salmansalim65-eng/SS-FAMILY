@@ -364,11 +364,14 @@ export interface OfferWatch {
   created_by: string | null
 }
 
+export const OFFER_STORES = ['Panda', 'Bindawood', 'LuLu', 'Danube'] as const
+export type OfferStore = (typeof OFFER_STORES)[number]
+
 /** One product on offer that matches something on the list. */
 export interface OfferHit {
   watch_id: string
   offer_id: string
-  store: 'Panda' | 'Bindawood'
+  store: OfferStore
   name: string
   name_ar: string
   price: number

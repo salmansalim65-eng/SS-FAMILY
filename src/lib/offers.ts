@@ -1,4 +1,4 @@
-import type { OfferHit } from './types'
+import type { OfferHit, OfferWatch } from './types'
 
 /**
  * Things a family usually buys: English, then what the flyers call it in
@@ -76,9 +76,17 @@ export const splitWords = (text: string) => [
 export const percentOff = (hit: OfferHit) =>
   hit.old_price ? Math.round((1 - hit.price / hit.old_price) * 100) : 0
 
+/** Noon prints no flyer to read, so its search is one tap away instead. */
+export const noonSearch = (item: OfferWatch) => {
+  const latin = [item.name, ...item.also].find((n) => /^[\x20-\x7e]+$/.test(n))
+  return `https://www.noon.com/saudi-en/search/?q=${encodeURIComponent(latin ?? item.name)}`
+}
+
 /** Where each shop takes orders: its site, or its app's page in the phone's store. */
 export function orderLink(store: OfferHit['store']): string {
   if (store === 'Panda') return 'https://panda.com.sa/'
+  if (store === 'Danube') return 'https://danube.sa/'
+  if (store === 'LuLu') return 'https://gcc.luluhypermarket.com/en-sa/'
   return /iPhone|iPad|Macintosh/.test(navigator.userAgent)
     ? 'https://apps.apple.com/sa/app/id1459017089'
     : 'https://play.google.com/store/apps/details?id=com.app.bindawood'

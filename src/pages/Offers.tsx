@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useReload } from '../lib/hooks'
 import { fmtDate } from '../lib/format'
-import { COMMON_NAMES, orderLink, otherNames, percentOff, splitWords } from '../lib/offers'
+import { COMMON_NAMES, noonSearch, orderLink, otherNames, percentOff, splitWords } from '../lib/offers'
 import {
   Badge,
   Button,
@@ -17,12 +17,14 @@ import {
   SectionHeader,
   Spinner,
 } from '../components/ui'
-import type { OfferHit, OfferWatch } from '../lib/types'
+import { OFFER_STORES } from '../lib/types'
+import type { OfferHit, OfferStore, OfferWatch } from '../lib/types'
 
 const SHORT_LIST = 4
+const STORE_TONE = { Panda: 'blue', Bindawood: 'yellow', LuLu: 'red', Danube: 'purple' } as const satisfies Record<OfferStore, string>
 const EMPTY = { name: '', also: '', not: '' }
 
-/** The family's standing list, and what on it Panda or BinDawood has on offer. */
+/** The family's standing list, and what on it the supermarkets have on offer. */
 export function OffersPage() {
   const { profile, isHead } = useAuth()
   const toast = useToast()
@@ -117,17 +119,29 @@ export function OffersPage() {
       .catch(() => undefined)
   }
 
-  const buttons = (item: OfferWatch) =>
-    isMine(item) && (
-      <span className="flex flex-none gap-1">
+  const buttons = (item: OfferWatch) => (
+    <span className="flex flex-none items-center gap-1">
+      <a
+        href={noonSearch(item)}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Look for ${item.name} on Noon`}
+        className="px-1 text-xs font-semibold text-palm-700 underline"
+      >
+        Noon ↗
+      </a>
+      {isMine(item) && (
+        <>
         <Button size="sm" variant="ghost" onClick={() => openForm(item)} aria-label={`Edit ${item.name}`}>
           Edit
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setDeleting(item)} aria-label={`Remove ${item.name}`}>
           Remove
         </Button>
-      </span>
-    )
+        </>
+      )}
+    </span>
+  )
 
   const offerRow = (hit: OfferHit) => (
     <li key={hit.offer_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
@@ -144,7 +158,7 @@ export function OffersPage() {
           <span className="text-base font-extrabold text-palm-700">SAR {hit.price}</span>
           {hit.old_price && <s>{hit.old_price}</s>}
           {percentOff(hit) > 0 && <Badge tone="green">−{percentOff(hit)}%</Badge>}
-          <Badge tone={hit.store === 'Panda' ? 'blue' : 'yellow'}>{hit.store}</Badge>
+          <Badge tone={STORE_TONE[hit.store]}>{hit.store}</Badge>
           until {fmtDate(hit.valid_until, 'EEE dd MMM')}
         </p>
       </div>
@@ -171,7 +185,7 @@ export function OffersPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800">Offers</h1>
           <p className="text-sm text-slate-500">
-            Write what you buy once. You are told when Panda or Bindawood has it on offer.
+            Write what you buy once. You are told when Panda, Bindawood, LuLu or Danube has it on offer.
           </p>
         </div>
         <Button onClick={() => openForm(null)}>+ Add to the list</Button>
@@ -203,7 +217,7 @@ export function OffersPage() {
                         <h2 className="min-w-0 break-words font-bold text-slate-800">
                           <bdi>{item.name}</bdi>{' '}
                           <span className="text-xs font-medium text-slate-500">
-                            {(['Panda', 'Bindawood'] as const)
+                            {OFFER_STORES
                               .map((store) => [all.filter((h) => h.store === store).length, store] as const)
                               .filter(([n]) => n > 0)
                               .map(([n, store]) => `${n} at ${store}`)

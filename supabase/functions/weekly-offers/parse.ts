@@ -1,7 +1,7 @@
 // Reading 3orod.net's flyer pages. No network here, so it can be tested on
 // saved pages.
 
-export type Store = 'Panda' | 'Bindawood'
+export type Store = 'Panda' | 'Bindawood' | 'LuLu' | 'Danube'
 
 export interface Offer {
   name: string
@@ -14,11 +14,14 @@ export interface Offer {
 export const STORE_PAGES: Record<Store, string> = {
   Panda: 'https://3orod.net/sa/store/panda/',
   Bindawood: 'https://3orod.net/sa/store/bindawood/',
+  LuLu: 'https://3orod.net/sa/store/lulu/',
+  Danube: 'https://3orod.net/sa/store/danube/',
 }
 
-/** Flyers for branches in other parts of the country. */
+/** Madinah's own flyers, and those for its part of the country. */
+const HERE = /western|madina|medina|المدينة|الغربية/
 const ELSEWHERE =
-  /riyadh|khamis|mushay|abha|jeddah|makkah|mecca|taif|yanbu|dammam|khobar|hasa|jubail|qatif|eastern|central|southern|northern|tabuk|hail|jazan|najran|buraidah|qassim|kharj/
+  /riyadh|khamis|mushay|abha|jeddah|makkah|mecca|taif|yanbu|dammam|khobar|hasa|jubail|qatif|eastern|central|southern|northern|tabuk|hail|jazan|najran|buraidah|qassim|kharj|unaizah|الرياض|الشرقية|الوسطى|الجنوبية|الشمالية|جدة|مكة|الطائف|ينبع|تبوك|حائل|أبها|خميس مشيط|جازان|نجران|الباحة|الدمام|الخبر|الأحساء|الجبيل|القطيف|بريدة|عنيزة|الخرج|القصيم|عرعر|الجوف/
 
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 
@@ -30,6 +33,7 @@ const plain = (html: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
+    .replace(/[\u200e\u200f\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -38,16 +42,22 @@ const number = (text: string) => {
   return n > 0 ? n : null
 }
 
-/** The flyers a shop's page lists, leaving out other cities'. */
-export function flyerLinks(html: string): string[] {
+/** A flyer that names other places and not ours is for other branches. */
+export const isForMadinah = (text: string) => HERE.test(text) || !ELSEWHERE.test(text)
+
+/** The flyers a shop's page lists, leaving out other cities' and the other shops' it advertises. */
+export function flyerLinks(html: string, store: Store): string[] {
   const links = [...html.matchAll(/https:(?:\\?\/){2}3orod\.net\\?\/sa\\?\/offers\\?\/([a-z0-9-]+)\\?\//g)].map((m) => m[1])
   return [...new Set(links)]
-    .filter((slug) => /^(panda|bindawood)-/.test(slug) && !ELSEWHERE.test(slug))
+    .filter((slug) => slug.startsWith(`${store.toLowerCase()}-`) && isForMadinah(slug))
     .map((slug) => `https://3orod.net/sa/offers/${slug}/`)
 }
 
 export function readFlyer(html: string): { title: string; validUntil: string | null; offers: Offer[] } {
-  const title = plain(html.match(/<title>([^<]*)/)?.[1] ?? '').replace(/ - عروض نت$/, '')
+  // The page's heading names the cities; the browser title often does not.
+  const title =
+    plain(html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? '') ||
+    plain(html.match(/<title>([^<]*)/)?.[1] ?? '').replace(/ - عروض نت$/, '')
 
   const until = html.match(/ساري حتى\s+(\d{1,2})\s+(\S+)\s+(\d{4})/)
   const month = until ? MONTHS.indexOf(until[2].replace('اكتوبر', 'أكتوبر').replace('ابريل', 'أبريل').replace('اغسطس', 'أغسطس')) + 1 : 0

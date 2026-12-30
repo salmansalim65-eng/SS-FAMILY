@@ -243,8 +243,8 @@ to the catalogue for next time.
 ### 6 · Offers
 
 **Offers** (in Shopping, and in the menu) holds one standing list of what the family
-always buys. Three times a day the `weekly-offers` function reads the Panda and
-Bindawood flyers that 3orod.net types out, and the head and whoever added a thing are
+always buys. Three times a day the `weekly-offers` function reads the Panda,
+Bindawood, LuLu and Danube flyers that 3orod.net types out, and the head and whoever added a thing are
 notified when it is on offer. *Order at Panda* copies the product's name and opens the
 shop; the order itself is placed there. Other cities' flyers are skipped.
 

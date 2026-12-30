@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // weekly-offers
 //
-// Reads this week's Panda and BinDawood flyers from 3orod.net, which types out
-// every product with its price, and then tells the family what on its own list
+// Reads this week's Panda, Bindawood, LuLu and Danube flyers from 3orod.net,
+// which types out every product with its price, and then tells the family what on its own list
 // is on offer. pg_cron calls it three times a day.
 //
 // Anyone can call the address, so a call within half an hour of the last one
@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { corsHeaders, json } from './cors.ts'
-import { flyerLinks, readFlyer, STORE_PAGES, type Store } from './parse.ts'
+import { flyerLinks, isForMadinah, readFlyer, STORE_PAGES, type Store } from './parse.ts'
 
 const HOUR = 3600_000
 
@@ -55,9 +55,10 @@ Deno.serve(async (req: Request) => {
 
   for (const store of Object.keys(STORE_PAGES) as Store[]) {
     try {
-      const links = flyerLinks(await page(STORE_PAGES[store]))
+      const links = flyerLinks(await page(STORE_PAGES[store]), store)
       if (!links.length) throw new Error(`No flyers found for ${store}`)
-      for (const url of links.filter((l) => !fresh.has(l)).slice(0, 15)) {
+      const due = links.filter((l) => !fresh.has(l)).slice(0, 30)
+      const readOne = async (url: string) => {
         try {
           const flyer = readFlyer(await page(url))
           if (!flyer.validUntil) throw new Error(`No end date on ${url}`)
@@ -66,7 +67,7 @@ Deno.serve(async (req: Request) => {
             p_store: store,
             p_title: flyer.title,
             p_valid_until: flyer.validUntil,
-            p_items: flyer.offers,
+            p_items: isForMadinah(flyer.title) ? flyer.offers : [],
           })
           if (error) throw new Error(error.message)
           read += 1
@@ -75,6 +76,8 @@ Deno.serve(async (req: Request) => {
           errors.push((e as Error).message)
         }
       }
+      // Four at a time: quick enough for one run, and easy on the site.
+      for (let i = 0; i < due.length; i += 4) await Promise.all(due.slice(i, i + 4).map(readOne))
     } catch (e) {
       errors.push((e as Error).message)
     }

@@ -1,5 +1,5 @@
 -- ============================================================================
--- SS-FAMILY :: this week's Panda and BinDawood offers, checked against a list
+-- SS-FAMILY :: this week's supermarket offers, checked against a list
 --
 -- The family keeps one standing list of things it buys (offer_watch). The
 -- weekly-offers function reads the published flyers (store_offers) and
@@ -29,7 +29,7 @@ $$;
 
 create table if not exists public.offer_pages (
   url         text primary key,
-  store       text not null check (store in ('Panda', 'Bindawood')),
+  store       text not null check (store in ('Panda', 'Bindawood', 'LuLu', 'Danube')),
   title       text not null,
   valid_until date not null,
   items       integer not null default 0,
