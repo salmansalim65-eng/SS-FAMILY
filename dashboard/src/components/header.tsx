@@ -235,7 +235,7 @@ function SessionShortcuts() {
   const button = "flex min-h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-sm";
 
   return (
-    <nav aria-label="Session shortcuts" className="grid shrink-0 grid-cols-3 gap-1.5 sm:flex 2xl:ms-2">
+    <nav aria-label="Session shortcuts" className="grid shrink-0 grid-cols-2 gap-1.5 sm:flex 2xl:ms-2">
       <a href="https://erp.rolemodel.pk/meetings" target="_blank" rel="noopener noreferrer" className={button}>
         <MicIcon /> Meeting
       </a>
@@ -244,6 +244,10 @@ function SessionShortcuts() {
       </a>
       <a href="https://ssa-delta-one.vercel.app/lectures" target="_blank" rel="noopener noreferrer" className={button}>
         <MicIcon /> Lecture
+      </a>
+      {/* (SS, 30/12/2026) RMI's confidential Counselling screen; only the people its owner added can open it */}
+      <a href="https://erp.rolemodel.pk/counselling" target="_blank" rel="noopener noreferrer" className={button}>
+        <MicIcon /> Counselling
       </a>
     </nav>
   );
