@@ -6,6 +6,7 @@ import { Header } from "@/components/header";
 import { Notes } from "@/components/notes";
 import { Reports, type CardMeta, type ProjectApp } from "@/components/reports";
 import { SsTasks } from "@/components/ss-tasks";
+import { TaskAlerts } from "@/components/task-alerts";
 import { getApps, getCards, getNotes, getSettings } from "@/lib/data";
 import { SSTASKS_URL } from "@/lib/sstasks";
 import { requireOwner } from "@/lib/supabase/server";
@@ -61,6 +62,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
             {/* Tasks matter most: twice as wide; under the calendar and notes on tablets. */}
             <div className="min-w-0 md:order-last md:col-span-2 xl:order-none">
               {/* Whom to ask about a task today, above the tasks. */}
+              {/* What others did on SS's tasks: done, opened again, a comment, a later date. */}
+              <TaskAlerts />
               <FollowUps />
               <SsTasks appUrl={SSTASKS_URL} />
             </div>
