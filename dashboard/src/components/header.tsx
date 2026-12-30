@@ -246,7 +246,7 @@ function SessionShortcuts() {
         <MicIcon /> Lecture
       </a>
       {/* (SS, 30/12/2026) RMI's confidential Counselling screen; only the people its owner added can open it */}
-      <a href="https://erp.rolemodel.pk/counselling" target="_blank" rel="noopener noreferrer" className={button}>
+      <a href="https://erp.rolemodel.pk/counselling?start=1" target="_blank" rel="noopener noreferrer" className={button}>
         <MicIcon /> Counselling
       </a>
     </nav>
