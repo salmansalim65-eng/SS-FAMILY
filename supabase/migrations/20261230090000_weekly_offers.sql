@@ -76,18 +76,26 @@ insert into public.offer_check default values on conflict do nothing;
 
 -- Everything on the list that is on offer today. The same product in two
 -- flyers of one shop at one price is shown once.
+create index if not exists store_offers_words_idx on public.store_offers using gin (words);
+create index if not exists offer_pages_until_idx on public.offer_pages (valid_until);
+
 create or replace view public.offer_hits with (security_invoker = true) as
+with wanted as materialized (       -- each name's words, worked out once
+  select w.id, public.offer_words(n) as words
+  from public.offer_watch w, unnest(array_append(w.also, w.name)) n
+), unwanted as materialized (
+  select w.id, public.offer_words(n) as words
+  from public.offer_watch w, unnest(w.not_words) n
+)
 select distinct on (w.id, p.store, o.name, o.name_ar, o.price)
        w.id as watch_id, o.id as offer_id, p.store, o.name, o.name_ar, o.price, o.old_price,
        p.valid_until, p.url as page_url
-from public.offer_watch w
-join public.store_offers o
-  on exists (select 1 from unnest(array_append(w.also, w.name)) n
-             where public.offer_words(n) <> '{}' and o.words @> public.offer_words(n))
- and not exists (select 1 from unnest(w.not_words) n
-                 where public.offer_words(n) <> '{}' and o.words @> public.offer_words(n))
+from wanted w
+join public.store_offers o on o.words @> w.words
 join public.offer_pages p on p.url = o.page_url
-where p.valid_until >= (now() at time zone 'Asia/Riyadh')::date
+where w.words <> '{}'
+  and p.valid_until >= (now() at time zone 'Asia/Riyadh')::date
+  and not exists (select 1 from unwanted u where u.id = w.id and u.words <> '{}' and o.words @> u.words)
 order by w.id, p.store, o.name, o.name_ar, o.price, p.valid_until desc;
 
 alter table public.offer_pages  enable row level security;
