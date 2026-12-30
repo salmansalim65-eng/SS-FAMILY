@@ -245,7 +245,9 @@ to the catalogue for next time.
 **Offers** (in Shopping, and in the menu) holds one standing list of what the family
 always buys. Three times a day the `weekly-offers` function reads the Panda,
 Bindawood, LuLu and Danube flyers that 3orod.net types out, and the head and whoever added a thing are
-notified when it is on offer. *Order at Panda* copies the product's name and opens the
+notified: every Wednesday evening with the cheapest shop for each thing, by the kilo,
+litre or piece, and on other days when a new offer appears. Noon and Keemart publish no
+flyers, so their prices are written in by hand and count for two weeks. *Order at Panda* copies the product's name and opens the
 shop; the order itself is placed there. Other cities' flyers are skipped.
 
 ### 7 · Reminders

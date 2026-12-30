@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useReload } from '../lib/hooks'
 import { fmtDate } from '../lib/format'
-import { COMMON_NAMES, noonSearch, orderLink, otherNames, percentOff, splitWords } from '../lib/offers'
+import { COMMON_NAMES, noonSearch, knownThing, orderLink, percentOff, perUnit, splitWords, UNIT_NAMES } from '../lib/offers'
 import {
   Badge,
   Button,
@@ -15,14 +15,23 @@ import {
   Input,
   Modal,
   SectionHeader,
+  Select,
   Spinner,
 } from '../components/ui'
-import { OFFER_STORES } from '../lib/types'
-import type { OfferHit, OfferStore, OfferWatch } from '../lib/types'
+import { NOTED_STORES, OFFER_STORES } from '../lib/types'
+import type {
+  NotedStore,
+  OfferBest,
+  OfferHit,
+  OfferPrice,
+  OfferStore,
+  OfferUnit,
+  OfferWatch,
+} from '../lib/types'
 
 const SHORT_LIST = 4
 const STORE_TONE = { Panda: 'blue', Bindawood: 'yellow', LuLu: 'red', Danube: 'purple' } as const satisfies Record<OfferStore, string>
-const EMPTY = { name: '', also: '', not: '' }
+const EMPTY = { name: '', also: '', not: '', unit: '' as OfferUnit | '' }
 
 /** Supabase answers with at most 1,000 rows, which a long list goes past. */
 async function allHits() {
@@ -49,6 +58,8 @@ export function OffersPage() {
   const [list, setList] = useState<OfferWatch[]>([])
   const [hits, setHits] = useState<OfferHit[]>([])
   const [checked, setChecked] = useState<{ ok_at: string | null; error: string | null } | null>(null)
+  const [best, setBest] = useState<OfferBest[]>([])
+  const [noted, setNoted] = useState<OfferPrice[]>([])
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState<string[]>([])
 
@@ -56,6 +67,8 @@ export function OffersPage() {
   const [editing, setEditing] = useState<OfferWatch | null>(null)
   const [form, setForm] = useState(EMPTY)
   const [saving, setSaving] = useState(false)
+  const [pricing, setPricing] = useState<OfferWatch | null>(null)
+  const [price, setPrice] = useState({ store: 'Noon' as NotedStore, price: '', size: '', unit: 'kg' as OfferUnit })
   const [deleting, setDeleting] = useState<OfferWatch | null>(null)
   const [busyDelete, setBusyDelete] = useState(false)
 
@@ -65,12 +78,16 @@ export function OffersPage() {
       supabase.from('offer_watch').select('*').order('name'),
       allHits(),
       supabase.from('offer_check').select('ok_at, error').maybeSingle(),
-    ]).then(([listRes, hitRes, checkRes]) => {
+      supabase.from('offer_best').select('*').order('unit_price'),
+      supabase.from('offer_prices').select('*'),
+    ]).then(([listRes, hitRes, checkRes, bestRes, notedRes]) => {
       if (!active) return
-      const error = listRes.error ?? hitRes.error ?? checkRes.error
+      const error = listRes.error ?? hitRes.error ?? checkRes.error ?? bestRes.error ?? notedRes.error
       if (error) toast.error(errorMessage(error))
       setList((listRes.data ?? []) as OfferWatch[])
       setHits(hitRes.data)
+      setBest((bestRes.data ?? []) as OfferBest[])
+      setNoted((notedRes.data ?? []) as OfferPrice[])
       setChecked(checkRes.data)
       setLoading(false)
     })
@@ -80,15 +97,22 @@ export function OffersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick])
 
-  const hitsOf = (id: string) =>
-    hits.filter((h) => h.watch_id === id).sort((a, b) => percentOff(b) - percentOff(a) || a.price - b.price)
+  const bestOf = (id: string) => best.filter((b) => b.watch_id === id)
+  /** Cheapest first by the measure the shops are compared with, then the rest. */
+  const hitsOf = (id: string) => {
+    const unit = bestOf(id)[0]?.unit
+    const cost = (h: OfferHit) => (h.unit_price && h.unit === unit ? h.unit_price : Infinity)
+    return hits
+      .filter((h) => h.watch_id === id)
+      .sort((a, b) => (cost(a) === cost(b) ? a.price - b.price : cost(a) - cost(b)))
+  }
   const onOffer = list.filter((w) => hits.some((h) => h.watch_id === w.id))
   const waiting = list.filter((w) => !hits.some((h) => h.watch_id === w.id))
   const isMine = (item: OfferWatch) => isHead || item.created_by === profile?.id
 
   const openForm = (item: OfferWatch | null) => {
     setEditing(item)
-    setForm(item ? { name: item.name, also: item.also.join(', '), not: item.not_words.join(', ') } : EMPTY)
+    setForm(item ? { name: item.name, also: item.also.join(', '), not: item.not_words.join(', '), unit: item.unit ?? '' } : EMPTY)
     setFormOpen(true)
   }
 
@@ -98,8 +122,9 @@ export function OffersPage() {
     const name = form.name.trim()
     const payload = {
       name,
-      also: (form.also.trim() ? splitWords(form.also) : editing ? [] : otherNames(name)).slice(0, 10),
+      also: splitWords(form.also).slice(0, 10),
       not_words: splitWords(form.not).slice(0, 20),
+      unit: form.unit || null,
     }
     const { error } = editing
       ? await supabase.from('offer_watch').update(payload).eq('id', editing.id)
@@ -111,6 +136,49 @@ export function OffersPage() {
     }
     toast.success(editing ? 'Saved.' : `${name} is on the list.`)
     setFormOpen(false)
+    reload()
+  }
+
+  /** Leaving the name of a common thing fills in the rest, unless something is there already. */
+  const fillIn = () => {
+    const known = knownThing(form.name)
+    if (!known || form.also || form.not || form.unit) return
+    setForm((f) => ({ ...f, also: known.also.join(', '), not: known.not.join(', '), unit: known.unit }))
+  }
+
+  const openPrice = (item: OfferWatch, store: NotedStore) => {
+    const old = noted.find((n) => n.watch_id === item.id && n.store === store)
+    setPricing(item)
+    setPrice({
+      store,
+      price: old ? String(old.price) : '',
+      size: old ? String(old.size) : '',
+      unit: old?.unit ?? item.unit ?? bestOf(item.id)[0]?.unit ?? 'kg',
+    })
+  }
+
+  const savePrice = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pricing) return
+    setSaving(true)
+    const { error } = await supabase.from('offer_prices').upsert(
+      {
+        watch_id: pricing.id,
+        store: price.store,
+        price: Number(price.price),
+        size: Number(price.size),
+        unit: price.unit,
+        noted_at: new Date().toISOString(),
+      },
+      { onConflict: 'watch_id,store' },
+    )
+    setSaving(false)
+    if (error) {
+      toast.error(errorMessage(error))
+      return
+    }
+    toast.success(`${price.store} price saved.`)
+    setPricing(null)
     reload()
   }
 
@@ -135,29 +203,53 @@ export function OffersPage() {
       .catch(() => undefined)
   }
 
-  const buttons = (item: OfferWatch) => (
-    <span className="flex flex-none items-center gap-1">
-      <a
-        href={noonSearch(item)}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Look for ${item.name} on Noon`}
-        className="px-1 text-xs font-semibold text-palm-700 underline"
-      >
-        Noon ↗
-      </a>
-      {isMine(item) && (
-        <>
+  const buttons = (item: OfferWatch) =>
+    isMine(item) && (
+      <span className="flex flex-none items-center gap-1">
         <Button size="sm" variant="ghost" onClick={() => openForm(item)} aria-label={`Edit ${item.name}`}>
           Edit
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setDeleting(item)} aria-label={`Remove ${item.name}`}>
           Remove
         </Button>
-        </>
-      )}
-    </span>
-  )
+      </span>
+    )
+
+  const compare = (item: OfferWatch) => {
+    const shops = bestOf(item.id)
+    return (
+      <div className="mt-2">
+        {shops.length > 0 && (
+          <ol className="flex flex-wrap gap-2" aria-label={`Cheapest ${item.name} by shop`}>
+            {shops.map((b, i) => (
+              <li
+                key={b.store}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ${
+                  i === 0 ? 'bg-palm-600 text-white ring-palm-600' : 'bg-white text-slate-600 ring-sand-200'
+                }`}
+              >
+                {i === 0 && '🏆 '}
+                {b.store} · {perUnit(b.unit_price, b.unit)}
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          <a href={noonSearch(item)} target="_blank" rel="noreferrer" className="font-semibold text-palm-700 underline">
+            Look on Noon ↗
+          </a>
+          {NOTED_STORES.map((store) => {
+            const old = noted.find((n) => n.watch_id === item.id && n.store === store)
+            return (
+              <button key={store} className="font-semibold text-palm-700 underline" onClick={() => openPrice(item, store)}>
+                {old ? `${store} price of ${fmtDate(old.noted_at, 'dd MMM')}` : `+ ${store} price`}
+              </button>
+            )
+          })}
+        </p>
+      </div>
+    )
+  }
 
   const offerRow = (hit: OfferHit) => (
     <li key={hit.offer_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
@@ -173,6 +265,9 @@ export function OffersPage() {
         <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className="text-base font-extrabold text-palm-700">SAR {hit.price}</span>
           {hit.old_price && <s>{hit.old_price}</s>}
+          {hit.unit && hit.unit_price && (
+            <span className="font-semibold text-slate-600">{perUnit(hit.unit_price, hit.unit)}</span>
+          )}
           {percentOff(hit) > 0 && <Badge tone="green">−{percentOff(hit)}%</Badge>}
           <Badge tone={STORE_TONE[hit.store]}>{hit.store}</Badge>
           until {fmtDate(hit.valid_until, 'EEE dd MMM')}
@@ -201,7 +296,7 @@ export function OffersPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800">Offers</h1>
           <p className="text-sm text-slate-500">
-            Write what you buy once. You are told when Panda, Bindawood, LuLu or Danube has it on offer.
+            Write what you buy once. Every Wednesday evening you are told which shop has it cheapest.
           </p>
         </div>
         <Button onClick={() => openForm(null)}>+ Add to the list</Button>
@@ -236,12 +331,12 @@ export function OffersPage() {
                         {buttons(item)}
                       </div>
                       <p className="text-xs font-medium text-slate-500">
-                          {OFFER_STORES
-                            .map((store) => [all.filter((h) => h.store === store).length, store] as const)
-                            .filter(([n]) => n > 0)
-                            .map(([n, store]) => `${n} at ${store}`)
-                            .join(' · ')}
-                        </p>
+                        {OFFER_STORES.map((store) => [all.filter((h) => h.store === store).length, store] as const)
+                          .filter(([n]) => n > 0)
+                          .map(([n, store]) => `${n} at ${store}`)
+                          .join(' · ')}
+                      </p>
+                      {compare(item)}
                       <ul className="divide-y divide-sand-100">{shown.map(offerRow)}</ul>
                       {all.length > SHORT_LIST && (
                         <button
@@ -264,11 +359,14 @@ export function OffersPage() {
                   <SectionHeader icon="⏳" title="Waiting for an offer" count={waiting.length} />
                   <Card className="divide-y divide-sand-100 px-4">
                     {waiting.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between gap-2 py-2.5">
-                        <span className="min-w-0 break-words text-sm font-semibold text-slate-700">
-                          <bdi>{item.name}</bdi>
-                        </span>
-                        {buttons(item)}
+                      <div key={item.id} className="py-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 break-words text-sm font-semibold text-slate-700">
+                            <bdi>{item.name}</bdi>
+                          </span>
+                          {buttons(item)}
+                        </div>
+                        {compare(item)}
                       </div>
                     ))}
                   </Card>
@@ -314,7 +412,7 @@ export function OffersPage() {
               list="common-things"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              onBlur={() => !form.also && setForm((f) => ({ ...f, also: otherNames(f.name).join(', ') }))}
+              onBlur={fillIn}
               placeholder="Rice"
               maxLength={80}
               pattern=".*\S.*"
@@ -351,6 +449,84 @@ export function OffersPage() {
               For chicken you might leave out nuggets and burgers. Put a comma between words.
             </p>
           </Field>
+          <Field label="Compare the shops by">
+            <Select
+              aria-label="Compare the shops by"
+              value={form.unit}
+              onChange={(e) => setForm({ ...form, unit: e.target.value as OfferUnit | '' })}
+            >
+              <option value="">However most are sold</option>
+              {Object.entries(UNIT_NAMES).map(([unit, label]) => (
+                <option key={unit} value={unit}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </form>
+      </Modal>
+
+      <Modal
+        open={pricing !== null}
+        onClose={() => setPricing(null)}
+        title={`${pricing?.name ?? ''} at ${price.store}`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPricing(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="price-form" loading={saving}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <form id="price-form" onSubmit={(e) => void savePrice(e)} className="space-y-4">
+          <p className="text-sm text-slate-600">
+            {price.store} has no flyer to read, so write the price you see there. It is compared for two weeks.
+          </p>
+          <Field label="Price (SAR)" required>
+            <Input
+              aria-label="Price"
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="0.01"
+              value={price.price}
+              onChange={(e) => setPrice({ ...price, price: e.target.value })}
+              placeholder="24.99"
+              required
+              autoFocus
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="For how much" required>
+              <Input
+                aria-label="For how much"
+                type="number"
+                inputMode="decimal"
+                min="0.001"
+                step="0.001"
+                value={price.size}
+                onChange={(e) => setPrice({ ...price, size: e.target.value })}
+                placeholder="5"
+                required
+              />
+            </Field>
+            <Field label="Measure">
+              <Select
+                aria-label="Measure"
+                value={price.unit}
+                onChange={(e) => setPrice({ ...price, unit: e.target.value as OfferUnit })}
+              >
+                {Object.entries(UNIT_NAMES).map(([unit, label]) => (
+                  <option key={unit} value={unit}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
         </form>
       </Modal>
 

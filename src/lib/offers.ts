@@ -1,4 +1,4 @@
-import type { OfferHit, OfferWatch } from './types'
+import type { OfferHit, OfferUnit, OfferWatch } from './types'
 
 /**
  * Things a family usually buys: English, then what the flyers call it in
@@ -53,14 +53,48 @@ const COMMON: string[][] = [
   ['Diapers', 'حفاضات', 'ڈائپر'],
 ]
 
+/** How common things are measured, and what else carries their name. By weight unless said. */
+const DETAILS: Record<string, { unit?: OfferUnit; not?: string[] }> = {
+  Rice: { not: ['cooker', 'flour', 'noodles', 'cake'] },
+  Sugar: { not: ['free', 'no', 'coconut'] },
+  'Cooking oil': { unit: 'L' },
+  'Olive oil': { unit: 'L' },
+  Milk: { unit: 'L', not: ['powder', 'condensed', 'evaporated', 'bread', 'chocolate', 'biscuits'] },
+  Laban: { unit: 'L' },
+  Eggs: { unit: 'pc', not: ['noodles', 'chocolate', 'toy'] },
+  Bread: { not: ['crumbs'] },
+  Chicken: { not: ['stock', 'noodles', 'liver', 'gizzards', 'nuggets', 'burger', 'mortadella', 'franks', 'soup'] },
+  Beef: { not: ['stock', 'burger', 'mortadella', 'franks'] },
+  Fish: { not: ['fingers', 'toy'] },
+  Tomatoes: { not: ['paste', 'ketchup', 'sauce'] },
+  Potatoes: { not: ['chips', 'fries'] },
+  Tea: { not: ['biscuits', 'maker', 'karak'] },
+  Coffee: { not: ['maker', 'machine'] },
+  Water: { unit: 'L', not: ['heater', 'dispenser'] },
+  Juice: { unit: 'L', not: ['maker'] },
+  Honey: { not: ['shampoo'] },
+  Tissues: { unit: 'pc' },
+  'Dishwashing liquid': { unit: 'L' },
+  Shampoo: { unit: 'L' },
+  Diapers: { unit: 'pc' },
+}
+
+export const UNIT_NAMES: Record<OfferUnit, string> = { kg: 'Kilo', L: 'Litre', pc: 'Piece' }
+
+/** 3.5, 'kg' → "SAR 3.5/kg" */
+export const perUnit = (price: number, unit: OfferUnit) =>
+  `SAR ${price < 1 ? Number(price.toFixed(3)) : Number(price.toFixed(2))}${unit === 'pc' ? ' each' : `/${unit}`}`
+
 export const COMMON_NAMES = COMMON.map((row) => row[0])
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
-/** The other names of a common thing, or none when it is not one. */
-export function otherNames(name: string): string[] {
+/** What is known about a common thing, or null when it is not one. */
+export function knownThing(name: string): { also: string[]; not: string[]; unit: OfferUnit } | null {
   const row = COMMON.find((names) => names.some((n) => same(n, name) || same(n, `${name}s`)))
-  return row ? row.filter((n) => !same(n, name)) : []
+  if (!row) return null
+  const details = DETAILS[row[0]]
+  return { also: row.filter((n) => !same(n, name)), not: details?.not ?? [], unit: details?.unit ?? 'kg' }
 }
 
 /** "a, b،c" as a clean list. */
