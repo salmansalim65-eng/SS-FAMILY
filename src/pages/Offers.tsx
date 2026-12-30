@@ -378,7 +378,7 @@ export function OffersPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800">Offers</h1>
           <p className="text-sm text-slate-500">
-            Every Wednesday evening you are told which shop is cheapest, and on other days when a new offer comes.
+            Every Wednesday morning the new offers are read and you are told which shop is cheapest.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
