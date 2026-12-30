@@ -334,6 +334,7 @@ export type NotificationType =
   | 'shopping_purchased'
   | 'guest_arriving'
   | 'reminder'
+  | 'offer'
   | 'system'
 
 export type ReminderRepeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
@@ -351,6 +352,67 @@ export interface Reminder {
   created_by: string | null
   /** Who is told besides the person who made it. */
   also_notify: string[]
+}
+
+export type OfferUnit = 'kg' | 'L' | 'pc'
+
+/** A thing the family always buys, looked for in the weekly offers. */
+export interface OfferWatch {
+  id: string
+  name: string
+  also: string[]
+  /** An offer with one of these words is not what was meant. */
+  not_words: string[]
+  /** To buy now. */
+  needed: boolean
+  /** Bought every month, so it stays listed after it is bought. */
+  monthly: boolean
+  /** How shops are compared for it; null = as most of its offers are sold. */
+  unit: OfferUnit | null
+  created_by: string | null
+}
+
+export const OFFER_STORES = ['Panda', 'Bindawood', 'LuLu', 'Danube'] as const
+export type OfferStore = (typeof OFFER_STORES)[number]
+
+/** One product on offer that matches something on the list. */
+export interface OfferHit {
+  watch_id: string
+  offer_id: string
+  store: OfferStore
+  name: string
+  name_ar: string
+  price: number
+  old_price: number | null
+  valid_until: string
+  page_url: string
+  unit: OfferUnit | null
+  /** What one kilo, litre or piece comes to. */
+  unit_price: number | null
+}
+
+/** Shops without flyers: the family writes down the price it sees. */
+export const NOTED_STORES = ['Noon', 'Keemart'] as const
+export type NotedStore = (typeof NOTED_STORES)[number]
+
+export interface OfferPrice {
+  watch_id: string
+  store: NotedStore
+  price: number
+  size: number
+  unit: OfferUnit
+  noted_at: string
+}
+
+/** The cheapest each shop has for one thing on the list. */
+export interface OfferBest {
+  watch_id: string
+  store: OfferStore | NotedStore
+  name: string
+  name_ar: string
+  price: number
+  unit: OfferUnit
+  unit_price: number
 }
 
 export interface AppNotification {

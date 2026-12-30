@@ -19,6 +19,7 @@ const ICONS: Record<NotificationType, string> = {
   shopping_updated: '🛒',
   shopping_purchased: '🧾',
   reminder: '⏰',
+  offer: '🏷️',
   system: '⚙️',
 }
 

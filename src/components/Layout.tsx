@@ -21,6 +21,7 @@ const NAV: NavItem[] = [
   { to: '/menu', label: 'Menu', icon: '🍽️', roles: ['head', 'member'] },
   { to: '/tasks', label: 'Tasks', icon: '✅', roles: ['head', 'member', 'driver'] },
   { to: '/shopping', label: 'Shopping', icon: '🛒', roles: ['head', 'member', 'driver'] },
+  { to: '/offers', label: 'Offers', icon: '🏷️', roles: ['head', 'member'], inAccountMenu: true },
   { to: '/reminders', label: 'Reminders', icon: '⏰', roles: ['head', 'member'] },
   { to: '/activity', label: 'Activity', icon: '📜', roles: ['head', 'member'], inAccountMenu: true },
 ]
