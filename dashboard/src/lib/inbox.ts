@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getApps } from "@/lib/data";
 import { projectClient } from "@/lib/projects";
+import { SSTASKS_URL } from "@/lib/sstasks";
 
 // SS's inbox from each project: the documents waiting for SS's authorization
 // and SS's unread alerts, read through each project's key-guarded
@@ -9,7 +10,8 @@ import { projectClient } from "@/lib/projects";
 // SSA and RMI can be approved from here; MBL needs its own sign-in (and MFA),
 // so MBL items only link to MBL.
 
-export const INBOX_PROJECTS = ["SSA", "RMI", "MBL"] as const;
+// SSTASKS (Task Hub, 30/12/2026): work others did on SS's tasks: done, opened again, a comment, a later date.
+export const INBOX_PROJECTS = ["SSA", "RMI", "MBL", "SSTASKS"] as const;
 export type InboxProject = (typeof INBOX_PROJECTS)[number];
 
 /** Which actions each project accepts from the dashboard (none: link only). */
@@ -17,6 +19,7 @@ export const INBOX_ACTIONS: Record<InboxProject, ("approve" | "reject" | "suspen
   SSA: ["approve", "reject", "send_back"],
   RMI: ["approve", "reject", "suspend"],
   MBL: [],
+  SSTASKS: [],
 };
 
 export type InboxAuthorization = {
@@ -73,7 +76,10 @@ export async function loadInbox(db: SupabaseClient): Promise<InboxSection[]> {
   return Promise.all(
     INBOX_PROJECTS.map(async (project): Promise<InboxSection> => {
       const a = app.get(project);
-      const base = { project, name: a?.name ?? project, icon: a?.icon ?? null, color: a?.color ?? "#64748b", appUrl: a?.url ?? null };
+      const base =
+        project === "SSTASKS"
+          ? { project, name: "Task Hub", icon: "✅", color: "#6366f1", appUrl: SSTASKS_URL }
+          : { project, name: a?.name ?? project, icon: a?.icon ?? null, color: a?.color ?? "#64748b", appUrl: a?.url ?? null };
       try {
         const { data, error } = await projectClient(project)
           .rpc("home_dashboard_inbox", { p_key: dashboardKey(project) })
@@ -91,7 +97,10 @@ export async function loadInbox(db: SupabaseClient): Promise<InboxSection[]> {
           error: null,
         };
       } catch (e) {
-        return { ...base, authorizations: [], alerts: [], error: e instanceof Error ? e.message : "Could not load" };
+        const message = e instanceof Error ? e.message : "Could not load";
+        // Task Hub before its dashboard alerts are installed: nothing to show, not an error.
+        if (project === "SSTASKS" && /home_dashboard_inbox/.test(message)) return { ...base, authorizations: [], alerts: [], error: null };
+        return { ...base, authorizations: [], alerts: [], error: message };
       }
     }),
   );
