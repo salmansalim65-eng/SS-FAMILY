@@ -1,5 +1,5 @@
 begin;
-do $ begin
+do $guard$ begin
   if to_regclass('public.sara_meeting_task_links') is not null or to_regprocedure('public.erp_sara_meeting_task_add(text,text,uuid,uuid,text,date)') is not null then
     raise exception 'Sara Task Hub objects already exist; stop and verify the applied migration instead of overwriting.';
   end if;
@@ -9,7 +9,7 @@ do $ begin
      or to_regprocedure('public.can_see_task_row(uuid,uuid,uuid)') is null then
     raise exception 'Wrong database or incomplete Task Hub schema; aborting Sara migration.';
   end if;
-end $$;
+end $guard$;
 -- Real Task Hub task and a distinct, non-login AI identity for approved ERP meeting handoffs.
 create table public.sara_meeting_task_links (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
