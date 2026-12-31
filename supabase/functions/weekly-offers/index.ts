@@ -3,7 +3,7 @@
 //
 // Reads this week's Panda, Bindawood, LuLu and Danube flyers from 3orod.net,
 // which types out every product with its price, and then tells the family what on its own list
-// is on offer. pg_cron calls it three times a day.
+// is on offer. pg_cron calls it on Wednesday morning.
 //
 // Anyone can call the address, so a call within half an hour of the last one
 // does nothing. A flyer is read again after 20 hours, or after 5 while its
