@@ -25,6 +25,7 @@ export type SsTask = {
   checked: number;
   bucket: string | null;
   assignee_ids?: string[];
+  sara_ai?: boolean;
 };
 
 const TIMEOUT_MS = 12_000;
@@ -53,12 +54,25 @@ export async function openSsAttachment(id: string): Promise<string> {
   return body.url;
 }
 
+type SaraDashboardTask = SsTask & { bucket_id: string | null; done: boolean; sara_ai: true };
+async function loadSaraDashboardTasks(project: string | null = null): Promise<SaraDashboardTask[]> {
+  const { data, error } = await projectClient("SSTASKS")
+    .rpc("dashboard_sara_tasks", { p_key: dashboardKey(), p_project: project })
+    .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) ? data as SaraDashboardTask[] : [];
+}
+
 export async function loadSsTasks(): Promise<SsTask[]> {
   const { data, error } = await projectClient("SSTASKS")
     .rpc("dashboard_tasks", { p_key: dashboardKey() })
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(error.message);
-  return ((data as { tasks?: SsTask[] } | null)?.tasks ?? []).map((t) => ({
+  const tasks = (data as { tasks?: SsTask[] } | null)?.tasks ?? [];
+  const saraTasks = await loadSaraDashboardTasks();
+  const merged = new Map(tasks.map((t) => [t.id, t]));
+  for (const task of saraTasks) merged.set(task.id, { ...merged.get(task.id), ...task });
+  return [...merged.values()].map((t) => ({
     ...t,
     checks: Number(t.checks) || 0,
     checked: Number(t.checked) || 0,
@@ -248,6 +262,7 @@ export type SsBoardTask = {
   assignees: string[];
   checks: number;
   checked: number;
+  sara_ai?: boolean;
 };
 export type SsProjectBoard = {
   project: { id: string; name: string; color: string | null; workspace: string };
@@ -263,7 +278,14 @@ export async function getSsProjectBoard(project: string): Promise<SsProjectBoard
     .rpc("dashboard_project_board", { p_key: dashboardKey(), p_project: project })
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(error.message);
-  return data as SsProjectBoard;
+  const board = data as SsProjectBoard;
+  const sara = await loadSaraDashboardTasks(project);
+  const merged = new Map(board.tasks.map((t) => [t.id,t]));
+  for (const t of sara) {
+    const existing = merged.get(t.id);
+    merged.set(t.id, existing ? { ...existing, sara_ai: true } : { id:t.id,title:t.title,bucket_id:t.bucket_id,done:t.done,due:t.due,time:t.time ?? null,priority:t.priority,assignees:t.assignees,checks:t.checks,checked:t.checked,sara_ai:true });
+  }
+  return { ...board, tasks:[...merged.values()] };
 }
 
 export type SsBucketAction = "add" | "rename" | "left" | "right" | "delete";

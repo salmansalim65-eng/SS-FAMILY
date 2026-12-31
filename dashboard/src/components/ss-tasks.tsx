@@ -43,6 +43,7 @@ type Task = {
   checked: number;
   bucket: string | null;
   assignee_ids?: string[];
+  sara_ai?: boolean;
 };
 type Person = { id: string; name: string };
 type Project = { id: string; name: string; color: string | null; workspace: string; people?: Person[] };
@@ -316,17 +317,19 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
     if (groupBy === "assignee") {
       const map = new Map<string, Group>();
       const none: Group = { key: "none", label: "Unassigned", color: GRAY, tasks: [], droppable: false };
+      const sara: Group = { key: "__sara_ai__", label: "Sara (AI)", color: "#1f3a5f", tasks: [], droppable: false };
       const palette = ["#6366f1", "#0ea5e9", "#22c55e", "#f59e0b", "#ec4899", "#14b8a6", "#f97316", "#8b5cf6"];
       for (const t of shown) {
         const ids = t.assignee_ids ?? [];
-        if (!ids.length) none.tasks.push(t);
+        if (t.sara_ai) sara.tasks.push(t);
+        if (!ids.length && !t.sara_ai) none.tasks.push(t);
         for (const id of ids) {
           const g = map.get(id) ?? { key: id, label: peopleById.get(id)?.name ?? "Someone", color: palette[map.size % palette.length], tasks: [], droppable: true };
           g.tasks.push(t);
           map.set(id, g);
         }
       }
-      return [...[...map.values()].sort((a, b) => a.label.localeCompare(b.label)), ...(none.tasks.length ? [none] : [])].map((g) => ({ ...g, tasks: g.tasks.sort(byDue) }));
+      return [...(sara.tasks.length ? [sara] : []), ...[...map.values()].sort((a, b) => a.label.localeCompare(b.label)), ...(none.tasks.length ? [none] : [])].map((g) => ({ ...g, tasks: g.tasks.sort(byDue) }));
     }
     if (groupBy === "progress") {
       const names = [...new Set([...PROGRESS.map((p) => p.key), ...shown.map((t) => (t.bucket ?? "To do").toLowerCase())])];
@@ -548,7 +551,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
       const t = tasks.find((x) => x.id === dragId);
       setDragId(null);
       if (t && groupBy === "assignee") {
-        if (g.key !== "none" && !(t.assignee_ids ?? []).includes(g.key)) assign(t, { id: g.key, name: g.label }, true);
+        if (g.droppable && g.key !== "__sara_ai__" && g.key !== "none" && !(t.assignee_ids ?? []).includes(g.key)) assign(t, { id: g.key, name: g.label }, true);
         return;
       }
       const patch = dropPatch(g);

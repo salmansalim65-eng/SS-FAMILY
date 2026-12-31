@@ -1,6 +1,6 @@
 "use client";
 
-import { groupTasksByAssignee } from "@/lib/assignee-groups";
+import { groupTasksByAssignee, saraBucketsFirst } from "@/lib/assignee-groups";
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -244,6 +244,8 @@ export function ProjectBoard({
   if (typeof document === "undefined") return null;
   const color = board?.project.color || GRAY;
   const buckets = board?.buckets ?? [];
+  const linkedSaraBuckets = new Set((board?.tasks ?? []).filter((t) => t.sara_ai && t.bucket_id).map((t) => t.bucket_id!));
+  const displayBuckets = saraBucketsFirst(buckets, linkedSaraBuckets);
   // the views: Late / Today / This week by the due date (Karachi day), Urgent & important, Not assigned, one person
   const weekEnd = (() => {
     const d = new Date(`${today}T00:00:00Z`);
@@ -258,21 +260,21 @@ export function ProjectBoard({
     if (views.has("today") && t.due !== today) return false;
     if (views.has("week") && !(t.due && t.due >= today && t.due <= weekEnd)) return false;
     if (views.has("high") && t.priority !== "urgent" && t.priority !== "important") return false;
-    if (views.has("unassigned") && t.assignees.length > 0) return false;
-    if (person && !t.assignees.includes(person)) return false;
+    if (views.has("unassigned") && (t.assignees.length > 0 || t.sara_ai)) return false;
+    if (person && !(person === "__sara_ai__" ? t.sara_ai : t.assignees.includes(person))) return false;
     if (words.length) {
       const hay = `${t.title} ${t.assignees.join(" ")}`.toLowerCase();
       if (!words.every((w) => hay.includes(w))) return false;
     }
     return true;
   };
-  const people = [...new Set((board?.tasks ?? []).flatMap((t) => t.assignees))].sort((x, y) => x.localeCompare(y));
+  const people = [...new Set((board?.tasks ?? []).flatMap((t) => t.sara_ai ? [...t.assignees, "__sara_ai__"] : t.assignees))].sort((x, y) => x.localeCompare(y));
   const shownOpen = (board?.tasks ?? []).filter((t) => !t.done && passes(t)).length;
   const assigneeGroups = groupTasksByAssignee(
     (board?.tasks ?? []).filter((t) => passes(t) && (!views.has("high") || !t.done)),
-    (t) => t.assignees,
+    (t) => t.sara_ai ? [...t.assignees, "__sara_ai__"] : t.assignees,
     person,
-  ).sort((a, b) => a.id === null ? 1 : b.id === null ? -1 : a.id.localeCompare(b.id));
+  ).sort((a, b) => a.id === b.id ? 0 : a.id === "__sara_ai__" ? -1 : b.id === "__sara_ai__" ? 1 : a.id === null ? 1 : b.id === null ? -1 : a.id.localeCompare(b.id));
   const firstId = buckets[0]?.id;
   const colOf = (t: SsBoardTask) => (t.bucket_id && buckets.some((b) => b.id === t.bucket_id) ? t.bucket_id : firstId);
 
@@ -559,7 +561,7 @@ export function ProjectBoard({
             <option value="">Assigned to: anyone</option>
             {people.map((n) => (
               <option key={n} value={n}>
-                Assigned to: {n}
+                Assigned to: {n === "__sara_ai__" ? "Sara (AI)" : n}
               </option>
             ))}
           </select>
@@ -602,7 +604,7 @@ export function ProjectBoard({
         <div className="flex flex-1 items-start gap-3 overflow-x-auto p-4 [scrollbar-width:thin]">
           {assigneeGroups.map((group, index) => {
             const cc = COLUMN_COLORS[index % COLUMN_COLORS.length];
-            const name = group.id ?? "Unassigned";
+            const name = group.id === "__sara_ai__" ? "Sara (AI)" : group.id ?? "Unassigned";
             const key = "assignee:" + (group.id ?? "unassigned");
             const ordered = [...group.tasks].sort((a, b) => (a.due ?? "9999-12-31").localeCompare(b.due ?? "9999-12-31") || a.title.localeCompare(b.title));
             const openItems = ordered.filter((t) => !t.done);
@@ -649,8 +651,8 @@ export function ProjectBoard({
       {board && mode === "board" && groupBy === "bucket" && views.has("high") && (
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           <p className="text-xs text-muted">Urgent & important · grouped by bucket</p>
-          {buckets.map((b, bi) => {
-            const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
+          {displayBuckets.map((b) => {
+            const cc = COLUMN_COLORS[buckets.findIndex((original) => original.id === b.id) % COLUMN_COLORS.length];
             const items = board.tasks.filter((t) => colOf(t) === b.id && !t.done && passes(t))
               .sort((a, b) => (a.due ?? "9999-12-31").localeCompare(b.due ?? "9999-12-31") || a.title.localeCompare(b.title));
             if (!items.length) return null;
@@ -671,8 +673,8 @@ export function ProjectBoard({
 
       {board && mode === "board" && groupBy === "bucket" && !views.has("high") && (
         <div className="flex flex-1 gap-3 overflow-x-auto p-4 [scrollbar-width:thin]">
-          {buckets.map((b, bi) => {
-            const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
+          {displayBuckets.map((b) => {
+            const cc = COLUMN_COLORS[buckets.findIndex((original) => original.id === b.id) % COLUMN_COLORS.length];
             const all = board.tasks.filter((t) => colOf(t) === b.id && passes(t));
             const open = all.filter((t) => !t.done);
             const done = all.filter((t) => t.done);

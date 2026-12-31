@@ -1,6 +1,6 @@
 "use client";
 
-import { groupTasksByAssignee } from "@/lib/assignee-groups";
+import { groupTasksByAssignee, saraBucketsFirst } from "@/lib/assignee-groups";
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -314,6 +314,8 @@ function Board() {
     return true;
   };
   const openCount = tasks.filter((t) => !t.done).length;
+  const linkedSaraBuckets = new Set(tasks.filter((t) => assigneeIds(t).includes("__sara_ai__") && t.bucket_id).map((t) => t.bucket_id!));
+  const displayBuckets = saraBucketsFirst(buckets, linkedSaraBuckets);
   const assigneeLabel = (id: string | null) => id === "__sara_ai__" ? "Sara (AI)" : id
     ? (data.people.get(id)?.full_name || data.people.get(id)?.email || "Unknown assignee")
     : "Unassigned";
@@ -321,7 +323,7 @@ function Board() {
     tasks.filter((t) => passes(t) && (!views.has("high") || !t.done)),
     assigneeIds,
     person,
-  ).sort((a, b) => a.id === null ? 1 : b.id === null ? -1 : assigneeLabel(a.id).localeCompare(assigneeLabel(b.id)));
+  ).sort((a, b) => a.id === b.id ? 0 : a.id === "__sara_ai__" ? -1 : b.id === "__sara_ai__" ? 1 : a.id === null ? 1 : b.id === null ? -1 : assigneeLabel(a.id).localeCompare(assigneeLabel(b.id)));
   const shownOpen = tasks.filter((t) => !t.done && passes(t)).length;
 
   /** A new due date from the calendar; moving an open task's date later (or off) needs a reason, as in the task panel. */
@@ -656,8 +658,8 @@ function Board() {
       {mode === "board" && groupBy === "bucket" && views.has("high") && (
         <div className="space-y-3">
           <p className="text-xs text-muted">Urgent & important · grouped by bucket</p>
-          {buckets.map((b, bi) => {
-            const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
+          {displayBuckets.map((b) => {
+            const cc = COLUMN_COLORS[buckets.findIndex((original) => original.id === b.id) % COLUMN_COLORS.length];
             const items = tasks.filter((t) => t.bucket_id === b.id && !t.done && passes(t))
               .sort((a, b) => (a.due_date ?? "9999-12-31").localeCompare(b.due_date ?? "9999-12-31") || a.position - b.position);
             if (!items.length) return null;
@@ -686,8 +688,8 @@ function Board() {
         </div>
       )}
       <div className={`flex flex-1 items-start gap-3 overflow-x-auto pb-4 ${mode === "calendar" || groupBy === "assignee" || views.has("high") ? "hidden" : ""}`}>
-        {buckets.map((b, bi) => {
-          const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
+        {displayBuckets.map((b) => {
+          const cc = COLUMN_COLORS[buckets.findIndex((original) => original.id === b.id) % COLUMN_COLORS.length];
           const all = tasks.filter((t) => t.bucket_id === b.id && passes(t));
           const list = all.filter((t) => !t.done).sort((x, y) => x.position - y.position);
           const done = all.filter((t) => t.done);
