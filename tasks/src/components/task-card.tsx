@@ -28,6 +28,7 @@ export function TaskCard({
   const done = checks.filter((c) => c.done).length;
   const due = task.due_date ? dueLabel(task.due_date, task.done) : null;
   const assignees = task.task_assignees ?? [];
+  const sara = Array.isArray(task.sara_meeting_task_links) ? task.sara_meeting_task_links.length > 0 : !!task.sara_meeting_task_links;
   return (
     <div
       draggable
@@ -57,7 +58,7 @@ export function TaskCard({
         <span className={`line-clamp-3 text-sm font-medium ${task.done ? "text-muted line-through" : ""}`} dir="auto">
           {task.title}
         </span>
-        {(pri || due || checks.length > 0 || projectName || assignees.length > 0) && (
+        {(pri || due || checks.length > 0 || projectName || sara || assignees.length > 0) && (
           <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
             {due && (
               <span className={`rounded-full px-1.5 py-0.5 ${due.late ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200" : due.text === "Today" ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" : "bg-surface-2"}`}>
@@ -71,6 +72,7 @@ export function TaskCard({
                 ☑ {done}/{checks.length}
               </span>
             )}
+            {sara && <span className="rounded-full bg-surface-2 px-1.5 py-0.5">Sara (AI) · {task.done ? "marked done" : "pending handoff"}</span>}
             {projectName && <span className="truncate">{projectName}</span>}
             {assignees.length > 0 && (
               <span className="ml-auto flex -space-x-1.5">
@@ -87,4 +89,4 @@ export function TaskCard({
   );
 }
 
-export const TASK_SELECT = "*, task_assignees(user_id), checklist_items(id, done)";
+export const TASK_SELECT = "*, task_assignees(user_id), checklist_items(id, done), sara_meeting_task_links(owner_kind)";
