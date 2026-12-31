@@ -1,5 +1,8 @@
 begin;
-do $$ begin
+do $ begin
+  if to_regclass('public.sara_meeting_task_links') is not null or to_regprocedure('public.erp_sara_meeting_task_add(text,text,uuid,uuid,text,date)') is not null then
+    raise exception 'Sara Task Hub objects already exist; stop and verify the applied migration instead of overwriting.';
+  end if;
   if to_regclass('public.workspaces') is null or to_regclass('public.task_assignees') is null
      or to_regprocedure('public.erp_workspace(text)') is null
      or to_regprocedure('public.erp_user(text)') is null
@@ -8,7 +11,7 @@ do $$ begin
   end if;
 end $$;
 -- Real Task Hub task and a distinct, non-login AI identity for approved ERP meeting handoffs.
-create table if not exists public.sara_meeting_task_links (
+create table public.sara_meeting_task_links (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   source_decision_id uuid not null,
   project_id uuid not null references public.projects(id) on delete cascade,
@@ -21,7 +24,6 @@ create table if not exists public.sara_meeting_task_links (
 alter table public.sara_meeting_task_links enable row level security;
 revoke all on public.sara_meeting_task_links from public, anon, authenticated;
 grant select on public.sara_meeting_task_links to authenticated;
-drop policy if exists sara_meeting_task_read on public.sara_meeting_task_links;
 create policy sara_meeting_task_read on public.sara_meeting_task_links for select to authenticated
   using (task_id is not null and exists (
     select 1 from public.tasks t where t.id = task_id and public.can_see_task_row(t.project_id, t.created_by, t.id)
@@ -29,7 +31,7 @@ create policy sara_meeting_task_read on public.sara_meeting_task_links for selec
 
 -- Only the existing ERP service key and a real member of its workspace can publish.
 -- Retries are idempotent across concurrent calls, and deletion never silently recreates a task.
-create or replace function public.erp_sara_meeting_task_add(
+create function public.erp_sara_meeting_task_add(
   p_key text, p_email text, p_project uuid, p_source_decision uuid, p_title text, p_due date
 ) returns uuid language plpgsql volatile security definer set search_path=public,pg_temp as $$
 declare
