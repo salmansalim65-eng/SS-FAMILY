@@ -21,6 +21,7 @@ export type Task = {
   created_at: string;
   postponed_count?: number;
   task_assignees?: { user_id: string }[];
+  sara_meeting_task_links?: { owner_kind: "sara_ai" }[] | { owner_kind: "sara_ai" } | null;
   checklist_items?: { id: string; done: boolean }[];
 };
 export type ChecklistItem = { id: string; task_id: string; title: string; done: boolean; position: number };
