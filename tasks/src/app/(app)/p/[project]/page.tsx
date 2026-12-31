@@ -555,7 +555,8 @@ function Board() {
             <option value="bucket">Bucket</option>
             <option value="assignee">Assigned to</option>
           </select>
-        </label>  </div>
+        </label>
+      </div>
         {filtering && (
           <>
             <span className="text-xs text-muted">
