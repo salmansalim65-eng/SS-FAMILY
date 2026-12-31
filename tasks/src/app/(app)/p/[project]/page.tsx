@@ -292,9 +292,14 @@ function Board() {
   const weekEnd = addDaysKey(today, 6);
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtering = views.size > 0 || person !== "" || words.length > 0;
+  const assigneeIds = (t: Task) => {
+    const ids = (t.task_assignees ?? []).map((a) => a.user_id);
+    const link = t.sara_meeting_task_links;
+    return (Array.isArray(link) ? link.length > 0 : !!link) ? [...ids, "__sara_ai__"] : ids;
+  };
   const passes = (t: Task) => {
     if (!filtering) return true;
-    const ids = (t.task_assignees ?? []).map((a) => a.user_id);
+    const ids = assigneeIds(t);
     if (views.has("late") && !(t.due_date && t.due_date < today)) return false;
     if (views.has("today") && t.due_date !== today) return false;
     if (views.has("week") && !(t.due_date && t.due_date >= today && t.due_date <= weekEnd)) return false;
@@ -309,12 +314,12 @@ function Board() {
     return true;
   };
   const openCount = tasks.filter((t) => !t.done).length;
-  const assigneeLabel = (id: string | null) => id
+  const assigneeLabel = (id: string | null) => id === "__sara_ai__" ? "Sara (AI)" : id
     ? (data.people.get(id)?.full_name || data.people.get(id)?.email || "Unknown assignee")
     : "Unassigned";
   const assigneeGroups = groupTasksByAssignee(
     tasks.filter((t) => passes(t) && (!views.has("high") || !t.done)),
-    (t) => (t.task_assignees ?? []).map((a) => a.user_id),
+    assigneeIds,
     person,
   ).sort((a, b) => a.id === null ? 1 : b.id === null ? -1 : assigneeLabel(a.id).localeCompare(assigneeLabel(b.id)));
   const shownOpen = tasks.filter((t) => !t.done && passes(t)).length;
@@ -558,6 +563,7 @@ function Board() {
           className={`rounded-full border px-3 py-1 text-sm outline-none ${person ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}
         >
           <option value="">Assigned to: anyone</option>
+          {tasks.some((t) => assigneeIds(t).includes("__sara_ai__")) && <option value="__sara_ai__">Assigned to: Sara (AI)</option>}
           {assignable.map((p) => (
             <option key={p.id} value={p.id}>
               Assigned to: {p.full_name || p.email}
