@@ -147,6 +147,23 @@ export function ProjectBoard({
     await changed();
   }
 
+  const [addingAssignee, setAddingAssignee] = useState<string | null>(null);
+  async function addForAssignee(key: string, userId: string) {
+    const title = (drafts[key] ?? "").trim();
+    if (!title || addingAssignee) return;
+    setAddingAssignee(key);
+    try {
+      const res = await addSsTask(projectId, title, null, null);
+      if (!res.ok) return setError(res.error);
+      setDrafts((d) => ({ ...d, [key]: "" }));
+      const assigned = await assignTask(res.id, userId, true);
+      if (!assigned.ok) setError("Task created, but assignment failed: " + assigned.error);
+      await changed();
+    } finally {
+      setAddingAssignee(null);
+    }
+  }
+
   async function add(bucketId: string, first: boolean) {
     const title = (drafts[bucketId] ?? "").trim();
     if (!title) return;
@@ -582,44 +599,51 @@ export function ProjectBoard({
       {board && mode === "calendar" && calendarView()}
 
       {board && mode === "board" && groupBy === "assignee" && (
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
-          <p className="text-xs text-muted">Grouped by assignee · tasks remain in their original buckets</p>
-          {assigneeGroups.length > 0 && (
-            <nav aria-label="Jump to assignee" className="flex flex-wrap gap-1.5">
-              {assigneeGroups.map((group, index) => (
-                <a key={group.id ?? "__unassigned__"} href={"#assignee-group-" + index}
-                  className="rounded-full border border-line bg-surface px-3 py-1 text-xs hover:border-accent">
-                  {group.id ?? "Unassigned"}
-                </a>
-              ))}
-            </nav>
-          )}
+        <div className="flex flex-1 items-start gap-3 overflow-x-auto p-4 [scrollbar-width:thin]">
           {assigneeGroups.map((group, index) => {
+            const cc = COLUMN_COLORS[index % COLUMN_COLORS.length];
+            const name = group.id ?? "Unassigned";
+            const key = "assignee:" + (group.id ?? "unassigned");
             const ordered = [...group.tasks].sort((a, b) => (a.due ?? "9999-12-31").localeCompare(b.due ?? "9999-12-31") || a.title.localeCompare(b.title));
             const openItems = ordered.filter((t) => !t.done);
             const doneItems = ordered.filter((t) => t.done);
+            const eligible = group.id === null ? [] : (board.people ?? []).filter((p) => p.name === group.id);
             const renderItem = (task: SsBoardTask) => (
-              <li key={task.id} className="space-y-1">
+              <div key={task.id} className="space-y-1">
                 <p className="px-1 text-xs text-muted">{buckets.find((b) => b.id === colOf(task))?.name || "No bucket"}</p>
-                {card(task, GRAY, false)}
-              </li>
+                {card(task, cc, false)}
+              </div>
             );
             return (
-              <details id={"assignee-group-" + index} key={group.id ?? "__unassigned__"} open className="scroll-mt-4 rounded-xl border border-line">
-                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">
-                  {group.id ?? "Not assigned"} <span className="text-xs font-normal text-muted">· {openItems.length} open</span>
-                </summary>
-                <ul className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">{openItems.map(renderItem)}</ul>
-                {doneItems.length > 0 && (
-                  <details className="px-2 pb-2">
-                    <summary className="cursor-pointer text-xs text-muted">Completed ({doneItems.length})</summary>
-                    <ul className="grid gap-2 pt-2 sm:grid-cols-2 xl:grid-cols-3">{doneItems.map(renderItem)}</ul>
-                  </details>
+              <section key={key} className="flex max-h-[calc(100dvh-9rem)] w-72 shrink-0 flex-col overflow-hidden rounded-xl"
+                style={{ backgroundColor: tint(cc, 7), borderTop: `4px solid ${cc}` }}>
+                <div className="flex items-center gap-2 px-3 pb-2 pt-2.5"
+                  style={{ backgroundColor: tint(cc, 16) }}>
+                  <h3 className="min-w-0 flex-1 truncate text-sm font-bold" title={name} style={{ color: cc }}>{name}</h3>
+                  <span className="rounded-full px-2 text-xs font-semibold text-white" style={{ backgroundColor: cc }}>{openItems.length}</span>
+                </div>
+                {eligible.length === 1 && (
+                  <form onSubmit={(e) => { e.preventDefault(); void addForAssignee(key, eligible[0].id); }} className="mx-2 my-2 flex gap-1.5">
+                    <input value={drafts[key] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))} placeholder="＋ Add task" className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm outline-none focus:border-accent" />
+                    <button type="submit" disabled={!(drafts[key] ?? "").trim() || addingAssignee === key} className="rounded-lg bg-accent px-3 text-sm font-medium text-white disabled:opacity-50">Add</button>
+                  </form>
                 )}
-              </details>
+                <div className="min-h-10 flex-1 space-y-2 overflow-y-auto px-2 pb-2">
+                  {openItems.map(renderItem)}
+                  {doneItems.length > 0 && (
+                    <>
+                      <button type="button" onClick={() => setShowDone((s) => ({ ...s, [key]: !s[key] }))}
+                        className="w-full rounded-lg px-2 py-1 text-left text-xs text-muted hover:bg-surface hover:text-fg">
+                        {showDone[key] ? "▾" : "▸"} Completed tasks ({doneItems.length})
+                      </button>
+                      {showDone[key] && doneItems.map(renderItem)}
+                    </>
+                  )}
+                </div>
+              </section>
             );
           })}
-          {!board.tasks.some((t) => passes(t) && (!views.has("high") || !t.done)) && <p className="text-sm text-muted">No matching tasks.</p>}
+          {assigneeGroups.length === 0 && <p className="text-sm text-muted">No matching tasks.</p>}
         </div>
       )}
       {board && mode === "board" && groupBy === "bucket" && views.has("high") && (
