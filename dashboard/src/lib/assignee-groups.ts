@@ -18,3 +18,11 @@ export function groupTasksByAssignee<T>(
   }
   return [...groups].map(([id, items]) => ({ id, tasks: items }));
 }
+
+/** UI-only ordering; never mutate stored bucket positions or choose a different default. */
+export function saraBucketsFirst<T extends { id: string; name: string }>(buckets: T[], linkedIds: ReadonlySet<string> = new Set()): T[] {
+  const isReserved = (b: T) => b.name.trim() === "Sara (AI)";
+  const hasLinked = buckets.some((b) => isReserved(b) && linkedIds.has(b.id));
+  const first = (b: T) => isReserved(b) && (!hasLinked || linkedIds.has(b.id));
+  return [...buckets.filter(first), ...buckets.filter((b) => !first(b))];
+}
