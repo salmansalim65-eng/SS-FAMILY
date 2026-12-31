@@ -295,32 +295,6 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, prefs.tab, q, filters, todayS, weekS]);
 
-  // A read-only grouping of the filtered tasks. Never changes project or bucket assignments.
-  const prioritySections = useMemo(() => {
-    type Section = { id: string; project: string; workspace: string; color: string; buckets: Map<string, Task[]> };
-    const sections = new Map<string, Section>();
-    for (const t of shown) {
-      const section = sections.get(t.project_id) ?? {
-        id: t.project_id, project: t.project, workspace: t.workspace, color: t.color || GRAY, buckets: new Map<string, Task[]>(),
-      };
-      const bucket = t.bucket?.trim() || "To do";
-      const items = section.buckets.get(bucket) ?? [];
-      items.push(t);
-      section.buckets.set(bucket, items);
-      sections.set(t.project_id, section);
-    }
-    const byDate = (a: Task, b: Task) =>
-      (a.due ?? "9999-12-31").localeCompare(b.due ?? "9999-12-31") ||
-      Number(b.priority === "urgent") - Number(a.priority === "urgent") || a.title.localeCompare(b.title);
-    return [...sections.values()]
-      .sort((a, b) => a.workspace.localeCompare(b.workspace) || a.project.localeCompare(b.project))
-      .map((p) => ({
-        ...p,
-        buckets: [...p.buckets].sort(([a], [b]) => a.localeCompare(b))
-          .map(([name, tasks]) => ({ name, tasks: [...tasks].sort(byDate) })),
-      }));
-  }, [shown]);
-
   const groups: Group[] = useMemo(() => {
     const byDue = byDueFrom(todayS);
     if (groupBy === "due") {
@@ -728,9 +702,6 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
           ✅
         </span>
         <h2 className="mr-auto truncate font-semibold">Task Hub</h2>
-        {filters.has("high") ? (
-          <span className="rounded-lg bg-surface-2 px-2 py-1 text-xs text-muted">Priority overview · Project / bucket</span>
-        ) : (<>
         <div className="flex rounded-xl bg-surface-2 p-0.5" role="group" aria-label="View">
           <button type="button" onClick={() => setPref({ view: "list", viewChosen: true })} aria-pressed={prefs.view === "list"} className={segBtn(prefs.view === "list")}>
             ☰ List
@@ -782,7 +753,6 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
           {allFolded ? "⊞" : "⊟"}
         </button>
         )}
-        </>)}
         {projects.length > 0 && (
           <button type="button" onClick={() => setAdding((a) => !a)} className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90">
             {adding ? "✕ Close" : "+ Task"}
@@ -949,52 +919,14 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
 
       {state.status === "loading" && <p className="text-sm text-muted">Loading…</p>}
       {state.status === "error" && <p className="text-sm text-danger">{state.message}</p>}
-      {state.status === "ready" && shown.length === 0 && (filters.has("high") || prefs.view !== "calendar") && (
+      {state.status === "ready" && shown.length === 0 && prefs.view !== "calendar" && (
         <p className="py-4 text-center text-sm text-muted">
           {filters.size || q ? "No tasks match." : prefs.tab === "by_me" ? "No open tasks given to others." : "Nothing on your plate 🎉"}
         </p>
       )}
 
-      {/* Urgent & important: a compact, cross-project view, grouped without moving tasks. */}
-      {filters.has("high") && shown.length > 0 && (
-        <div className={`flex-1 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin] ${full ? "" : "max-h-[34rem]"}`}>
-          {prioritySections.map((p) => (
-            <details key={p.id} open className="overflow-hidden rounded-xl border border-line/70">
-              <summary className="cursor-pointer px-3 py-2 text-sm font-semibold" style={{ backgroundColor: tint(p.color, 14), borderLeft: `4px solid ${p.color}` }}>
-                {p.project} <span className="text-xs font-normal text-muted">· {p.workspace}</span>
-                <span className="ml-2 text-xs font-normal text-muted">{p.buckets.reduce((n, b) => n + b.tasks.length, 0)} tasks</span>
-              </summary>
-              <div className="space-y-1 p-2">
-                {p.buckets.map((bucket) => (
-                  <details key={bucket.name} open className="rounded-lg border border-line/60">
-                    <summary className="cursor-pointer bg-surface-2/60 px-3 py-1.5 text-xs font-semibold">
-                      {bucket.name} · {bucket.tasks.length}
-                    </summary>
-                    <ul className="divide-y divide-line/50">
-                      {bucket.tasks.map((t) => (
-                        <li key={t.id}>
-                          <button type="button" onClick={() => setOpenTask(t.id)}
-                            className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left hover:bg-surface-2">
-                            <span className="min-w-0 flex-1 text-sm font-medium" dir="auto">{t.title}</span>
-                            <span className={`rounded-full px-2 py-0.5 text-xs ${t.priority === "urgent" ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200" : "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200"}`}>
-                              {t.priority === "urgent" ? "Urgent" : "Important"}
-                            </span>
-                            {t.due ? dueChip(t.due) : <span className="text-xs text-muted">No due date</span>}
-                            <span className="text-xs text-muted">{t.assignees.length ? t.assignees.join(", ") : "Unassigned"}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ))}
-              </div>
-            </details>
-          ))}
-        </div>
-      )}
-
       {/* List view */}
-      {!filters.has("high") && prefs.view === "list" && shown.length > 0 && (
+      {prefs.view === "list" && shown.length > 0 && (
         <div className={`flex-1 space-y-2 overflow-y-auto p-0.5 pr-1 [scrollbar-width:thin] ${full ? "" : "max-h-[34rem]"}`}>
           {groups.map((g) => {
             const folded = isFolded(g.key);
@@ -1050,7 +982,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
       )}
 
       {/* Board view */}
-      {!filters.has("high") && prefs.view === "board" && shown.length > 0 && (
+      {prefs.view === "board" && shown.length > 0 && (
         <div className="-mx-1 flex flex-1 gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]">
           {groups.map((g) =>
             isFolded(g.key) ? (
@@ -1113,7 +1045,7 @@ export function SsTasks({ appUrl }: { appUrl: string }) {
           )}
         </div>
       )}
-      {!filters.has("high") && prefs.view === "calendar" && state.status === "ready" && calendar()}
+      {prefs.view === "calendar" && state.status === "ready" && calendar()}
     </section>
   );
 

@@ -251,14 +251,15 @@ export function ProjectBoard({
   const firstId = buckets[0]?.id;
   const colOf = (t: SsBoardTask) => (t.bucket_id && buckets.some((b) => b.id === t.bucket_id) ? t.bucket_id : firstId);
 
-  const card = (t: SsBoardTask, colColor = GRAY) => {
+  const card = (t: SsBoardTask, colColor = GRAY, canDrag = true) => {
     const late = !t.done && !!t.due && t.due < today;
     const pri = t.priority ? PRI[t.priority] : undefined;
     return (
       <div
         key={t.id}
-        draggable
+        draggable={canDrag}
         onDragStart={(e) => {
+          if (!canDrag) return e.preventDefault();
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", t.id);
           setDragId(t.id);
@@ -563,7 +564,30 @@ export function ProjectBoard({
 
       {board && mode === "calendar" && calendarView()}
 
-      {board && mode === "board" && (
+      {board && mode === "board" && views.has("high") && (
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <p className="text-xs text-muted">Urgent & important · grouped by bucket</p>
+          {buckets.map((b, bi) => {
+            const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
+            const items = board.tasks.filter((t) => colOf(t) === b.id && !t.done && passes(t))
+              .sort((a, b) => (a.due ?? "9999-12-31").localeCompare(b.due ?? "9999-12-31") || a.title.localeCompare(b.title));
+            if (!items.length) return null;
+            return (
+              <details key={b.id} open className="rounded-xl border border-line">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold" style={{ borderLeft: `4px solid ${cc}`, backgroundColor: tint(cc, 12) }}>
+                  {b.name} <span className="text-xs font-normal text-muted">· {items.length}</span>
+                </summary>
+                <ul className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {items.map((task) => <li key={task.id}>{card(task, cc, false)}</li>)}
+                </ul>
+              </details>
+            );
+          })}
+          {!board.tasks.some((t) => !t.done && passes(t)) && <p className="text-sm text-muted">No matching tasks.</p>}
+        </div>
+      )}
+
+      {board && mode === "board" && !views.has("high") && (
         <div className="flex flex-1 gap-3 overflow-x-auto p-4 [scrollbar-width:thin]">
           {buckets.map((b, bi) => {
             const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];

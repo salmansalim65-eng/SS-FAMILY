@@ -568,7 +568,39 @@ function Board() {
         </p>
       )}
       {mode === "calendar" && calendarView()}
-      <div className={`flex flex-1 items-start gap-3 overflow-x-auto pb-4 ${mode === "calendar" ? "hidden" : ""}`}>
+      {mode === "board" && views.has("high") && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted">Urgent & important · grouped by bucket</p>
+          {buckets.map((b, bi) => {
+            const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
+            const items = tasks.filter((t) => t.bucket_id === b.id && !t.done && passes(t))
+              .sort((a, b) => (a.due_date ?? "9999-12-31").localeCompare(b.due_date ?? "9999-12-31") || a.position - b.position);
+            if (!items.length) return null;
+            return (
+              <details key={b.id} open className="rounded-xl border border-line">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold" style={{ borderLeft: `4px solid ${cc}` }}>
+                  {b.name} <span className="text-xs font-normal text-muted">· {items.length}</span>
+                </summary>
+                <div className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {items.map((task) => <TaskCard key={task.id} task={task} color={cc} onOpen={() => setOpen(task.id)} onToggle={() => toggle(task)} />)}
+                </div>
+              </details>
+            );
+          })}
+          {tasks.some((task) => !task.done && passes(task) && !buckets.some((b) => b.id === task.bucket_id)) && (
+            <details open className="rounded-xl border border-line">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">No bucket</summary>
+              <div className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">
+                {tasks.filter((task) => !task.done && passes(task) && !buckets.some((b) => b.id === task.bucket_id))
+                  .sort((a, b) => (a.due_date ?? "9999-12-31").localeCompare(b.due_date ?? "9999-12-31") || a.title.localeCompare(b.title))
+                  .map((task) => <TaskCard key={task.id} task={task} onOpen={() => setOpen(task.id)} onToggle={() => toggle(task)} />)}
+              </div>
+            </details>
+          )}
+          {!tasks.some((task) => !task.done && passes(task)) && <p className="text-sm text-muted">No matching tasks.</p>}
+        </div>
+      )}
+      <div className={`flex flex-1 items-start gap-3 overflow-x-auto pb-4 ${mode === "calendar" || views.has("high") ? "hidden" : ""}`}>
         {buckets.map((b, bi) => {
           const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
           const all = tasks.filter((t) => t.bucket_id === b.id && passes(t));
