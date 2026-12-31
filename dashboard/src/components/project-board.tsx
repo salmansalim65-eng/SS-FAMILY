@@ -554,7 +554,6 @@ export function ProjectBoard({
               <option value="assignee">Assigned to</option>
             </select>
           </label>
-        </div>
           {filtering && (
             <>
               <span className="text-xs text-muted">
