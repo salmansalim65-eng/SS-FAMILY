@@ -1,5 +1,7 @@
 "use client";
 
+import { groupTasksByAssignee } from "@/lib/assignee-groups";
+
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { addSsTask, applyTask, assignTask, createBucket, editColumn, editSsTask, moveColumnTo, placeTask, projectBoard, removeTask, saveBucket } from "@/app/sstasks/actions";
@@ -88,6 +90,7 @@ export function ProjectBoard({
   // the views above the board: tasks shown in every column (several may be on together)
   const [views, setViews] = useState<Set<View>>(new Set());
   const [person, setPerson] = useState("");
+  const [groupBy, setGroupBy] = useState<"bucket" | "assignee">("bucket");
   const [query, setQuery] = useState("");
   // Board or Calendar (remembered in this browser); the calendar's month, as its first day.
   const [mode, setMode] = useState<"board" | "calendar">("board");
@@ -248,6 +251,11 @@ export function ProjectBoard({
   };
   const people = [...new Set((board?.tasks ?? []).flatMap((t) => t.assignees))].sort((x, y) => x.localeCompare(y));
   const shownOpen = (board?.tasks ?? []).filter((t) => !t.done && passes(t)).length;
+  const assigneeGroups = groupTasksByAssignee(
+    (board?.tasks ?? []).filter((t) => passes(t) && (!views.has("high") || !t.done)),
+    (t) => t.assignees,
+    person,
+  ).sort((a, b) => a.id === null ? 1 : b.id === null ? -1 : a.id.localeCompare(b.id));
   const firstId = buckets[0]?.id;
   const colOf = (t: SsBoardTask) => (t.bucket_id && buckets.some((b) => b.id === t.bucket_id) ? t.bucket_id : firstId);
 
@@ -538,6 +546,14 @@ export function ProjectBoard({
               </option>
             ))}
           </select>
+          <label className="flex items-center gap-1 text-xs text-muted">
+            Group
+            <select aria-label="Group tasks by" value={groupBy} onChange={(e) => setGroupBy(e.target.value as "bucket" | "assignee")}
+              className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-fg">
+              <option value="bucket">Bucket</option>
+              <option value="assignee">Assigned to</option>
+            </select>
+          </label>
           {filtering && (
             <>
               <span className="text-xs text-muted">
@@ -548,6 +564,7 @@ export function ProjectBoard({
                 onClick={() => {
                   setViews(new Set());
                   setPerson("");
+                  setGroupBy("bucket");
                   setQuery("");
                 }}
                 className="rounded-full px-2 py-1 text-xs text-muted hover:text-fg"
@@ -564,7 +581,48 @@ export function ProjectBoard({
 
       {board && mode === "calendar" && calendarView()}
 
-      {board && mode === "board" && views.has("high") && (
+      {board && mode === "board" && groupBy === "assignee" && (
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <p className="text-xs text-muted">Grouped by assignee · tasks remain in their original buckets</p>
+          {assigneeGroups.length > 0 && (
+            <nav aria-label="Jump to assignee" className="flex flex-wrap gap-1.5">
+              {assigneeGroups.map((group, index) => (
+                <a key={group.id ?? "__unassigned__"} href={"#assignee-group-" + index}
+                  className="rounded-full border border-line bg-surface px-3 py-1 text-xs hover:border-accent">
+                  {group.id ?? "Unassigned"}
+                </a>
+              ))}
+            </nav>
+          )}
+          {assigneeGroups.map((group, index) => {
+            const ordered = [...group.tasks].sort((a, b) => (a.due ?? "9999-12-31").localeCompare(b.due ?? "9999-12-31") || a.title.localeCompare(b.title));
+            const openItems = ordered.filter((t) => !t.done);
+            const doneItems = ordered.filter((t) => t.done);
+            const renderItem = (task: SsBoardTask) => (
+              <li key={task.id} className="space-y-1">
+                <p className="px-1 text-xs text-muted">{buckets.find((b) => b.id === colOf(task))?.name || "No bucket"}</p>
+                {card(task, GRAY, false)}
+              </li>
+            );
+            return (
+              <details id={"assignee-group-" + index} key={group.id ?? "__unassigned__"} open className="scroll-mt-4 rounded-xl border border-line">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">
+                  {group.id ?? "Not assigned"} <span className="text-xs font-normal text-muted">· {openItems.length} open</span>
+                </summary>
+                <ul className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">{openItems.map(renderItem)}</ul>
+                {doneItems.length > 0 && (
+                  <details className="px-2 pb-2">
+                    <summary className="cursor-pointer text-xs text-muted">Completed ({doneItems.length})</summary>
+                    <ul className="grid gap-2 pt-2 sm:grid-cols-2 xl:grid-cols-3">{doneItems.map(renderItem)}</ul>
+                  </details>
+                )}
+              </details>
+            );
+          })}
+          {!board.tasks.some((t) => passes(t) && (!views.has("high") || !t.done)) && <p className="text-sm text-muted">No matching tasks.</p>}
+        </div>
+      )}
+      {board && mode === "board" && groupBy === "bucket" && views.has("high") && (
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           <p className="text-xs text-muted">Urgent & important · grouped by bucket</p>
           {buckets.map((b, bi) => {
@@ -587,7 +645,7 @@ export function ProjectBoard({
         </div>
       )}
 
-      {board && mode === "board" && !views.has("high") && (
+      {board && mode === "board" && groupBy === "bucket" && !views.has("high") && (
         <div className="flex flex-1 gap-3 overflow-x-auto p-4 [scrollbar-width:thin]">
           {buckets.map((b, bi) => {
             const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];

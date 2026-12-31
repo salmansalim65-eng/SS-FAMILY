@@ -1,5 +1,7 @@
 "use client";
 
+import { groupTasksByAssignee } from "@/lib/assignee-groups";
+
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -44,6 +46,7 @@ function Board() {
   const [query, setQuery] = useState("");
   const [views, setViews] = useState<Set<string>>(new Set());
   const [person, setPerson] = useState("");
+  const [groupBy, setGroupBy] = useState<"bucket" | "assignee">("bucket");
   // Board or Calendar (remembered in this browser); the calendar's month as its first day.
   const [mode, setMode] = useState<"board" | "calendar">("board");
   const [month, setMonth] = useState(() => `${todayKey().slice(0, 7)}-01`);
@@ -290,6 +293,14 @@ function Board() {
     return true;
   };
   const openCount = tasks.filter((t) => !t.done).length;
+  const assigneeLabel = (id: string | null) => id
+    ? (data.people.get(id)?.full_name || data.people.get(id)?.email || "Unknown assignee")
+    : "Unassigned";
+  const assigneeGroups = groupTasksByAssignee(
+    tasks.filter((t) => passes(t) && (!views.has("high") || !t.done)),
+    (t) => (t.task_assignees ?? []).map((a) => a.user_id),
+    person,
+  ).sort((a, b) => a.id === null ? 1 : b.id === null ? -1 : assigneeLabel(a.id).localeCompare(assigneeLabel(b.id)));
   const shownOpen = tasks.filter((t) => !t.done && passes(t)).length;
 
   /** A new due date from the calendar; moving an open task's date later (or off) needs a reason, as in the task panel. */
@@ -537,6 +548,14 @@ function Board() {
             </option>
           ))}
         </select>
+        <label className="flex items-center gap-1 text-xs text-muted">
+          Group
+          <select aria-label="Group tasks by" value={groupBy} onChange={(e) => setGroupBy(e.target.value as "bucket" | "assignee")}
+            className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-fg">
+            <option value="bucket">Bucket</option>
+            <option value="assignee">Assigned to</option>
+          </select>
+        </label>
         {filtering && (
           <>
             <span className="text-xs text-muted">
@@ -547,6 +566,7 @@ function Board() {
               onClick={() => {
                 setViews(new Set());
                 setPerson("");
+                setGroupBy("bucket");
                 setQuery("");
               }}
               className="rounded-full px-2 py-1 text-xs text-muted hover:text-fg"
@@ -568,7 +588,52 @@ function Board() {
         </p>
       )}
       {mode === "calendar" && calendarView()}
-      {mode === "board" && views.has("high") && (
+      {mode === "board" && groupBy === "assignee" && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted">Grouped by assignee · tasks remain in their original buckets</p>
+          {assigneeGroups.length > 0 && (
+            <nav aria-label="Jump to assignee" className="flex flex-wrap gap-1.5">
+              {assigneeGroups.map((group, index) => (
+                <a key={group.id ?? "__unassigned__"} href={"#assignee-group-" + index}
+                  className="rounded-full border border-line bg-surface px-3 py-1 text-xs hover:border-accent">
+                  {assigneeLabel(group.id)}
+                </a>
+              ))}
+            </nav>
+          )}
+          {assigneeGroups.map((group, index) => {
+            const name = assigneeLabel(group.id);
+            const ordered = [...group.tasks].sort((a, b) => (a.due_date ?? "9999-12-31").localeCompare(b.due_date ?? "9999-12-31") || a.position - b.position);
+            const openItems = ordered.filter((t) => !t.done);
+            const doneItems = ordered.filter((t) => t.done);
+            const renderItem = (task: Task) => {
+              const bucket = buckets.find((b) => b.id === task.bucket_id);
+              return (
+                <div key={task.id} className="space-y-1">
+                  <p className="px-1 text-xs text-muted">{bucket?.name || "No bucket"}</p>
+                  <TaskCard task={task} onOpen={() => setOpen(task.id)} onToggle={() => toggle(task)} />
+                </div>
+              );
+            };
+            return (
+              <details id={"assignee-group-" + index} key={group.id ?? "__unassigned__"} open className="scroll-mt-4 rounded-xl border border-line">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">
+                  {name} <span className="text-xs font-normal text-muted">· {openItems.length} open</span>
+                </summary>
+                <div className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">{openItems.map(renderItem)}</div>
+                {doneItems.length > 0 && (
+                  <details className="px-2 pb-2">
+                    <summary className="cursor-pointer text-xs text-muted">Completed ({doneItems.length})</summary>
+                    <div className="grid gap-2 pt-2 sm:grid-cols-2 xl:grid-cols-3">{doneItems.map(renderItem)}</div>
+                  </details>
+                )}
+              </details>
+            );
+          })}
+          {!tasks.some((t) => passes(t) && (!views.has("high") || !t.done)) && <p className="text-sm text-muted">No matching tasks.</p>}
+        </div>
+      )}
+      {mode === "board" && groupBy === "bucket" && views.has("high") && (
         <div className="space-y-3">
           <p className="text-xs text-muted">Urgent & important · grouped by bucket</p>
           {buckets.map((b, bi) => {
@@ -600,7 +665,7 @@ function Board() {
           {!tasks.some((task) => !task.done && passes(task)) && <p className="text-sm text-muted">No matching tasks.</p>}
         </div>
       )}
-      <div className={`flex flex-1 items-start gap-3 overflow-x-auto pb-4 ${mode === "calendar" || views.has("high") ? "hidden" : ""}`}>
+      <div className={`flex flex-1 items-start gap-3 overflow-x-auto pb-4 ${mode === "calendar" || groupBy === "assignee" || views.has("high") ? "hidden" : ""}`}>
         {buckets.map((b, bi) => {
           const cc = COLUMN_COLORS[bi % COLUMN_COLORS.length];
           const all = tasks.filter((t) => t.bucket_id === b.id && passes(t));
