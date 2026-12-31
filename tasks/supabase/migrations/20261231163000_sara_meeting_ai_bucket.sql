@@ -1,3 +1,12 @@
+begin;
+do $$ begin
+  if to_regclass('public.workspaces') is null or to_regclass('public.task_assignees') is null
+     or to_regprocedure('public.erp_workspace(text)') is null
+     or to_regprocedure('public.erp_user(text)') is null
+     or to_regprocedure('public.can_see_task_row(uuid,uuid,uuid)') is null then
+    raise exception 'Wrong database or incomplete Task Hub schema; aborting Sara migration.';
+  end if;
+end $$;
 -- Real Task Hub task and a distinct, non-login AI identity for approved ERP meeting handoffs.
 create table if not exists public.sara_meeting_task_links (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -12,6 +21,7 @@ create table if not exists public.sara_meeting_task_links (
 alter table public.sara_meeting_task_links enable row level security;
 revoke all on public.sara_meeting_task_links from public, anon, authenticated;
 grant select on public.sara_meeting_task_links to authenticated;
+drop policy if exists sara_meeting_task_read on public.sara_meeting_task_links;
 create policy sara_meeting_task_read on public.sara_meeting_task_links for select to authenticated
   using (task_id is not null and exists (
     select 1 from public.tasks t where t.id = task_id and public.can_see_task_row(t.project_id, t.created_by, t.id)
@@ -77,3 +87,5 @@ end;
 $$;
 revoke all on function public.erp_sara_meeting_task_add(text,text,uuid,uuid,text,date) from public;
 grant execute on function public.erp_sara_meeting_task_add(text,text,uuid,uuid,text,date) to anon,authenticated;
+
+commit;
