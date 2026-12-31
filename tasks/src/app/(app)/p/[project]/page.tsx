@@ -208,6 +208,22 @@ function Board() {
     patch(t, change);
   }
 
+  async function addForAssignee(userId: string | null, title: string) {
+    const bucket = buckets.find((b) => b.id !== doneBucket?.id);
+    if (!bucket) return setError("Add an open bucket first.");
+    const position = Math.max(0, ...tasks.filter((t) => t.bucket_id === bucket.id).map((t) => t.position)) + 1;
+    const sb = supabase();
+    const { data: created, error } = await sb.from("tasks").insert({
+      project_id: projectId, bucket_id: bucket.id, title, position, done: false,
+    }).select("id").single();
+    if (error || !created) return setError(error?.message ?? "Could not create task.");
+    if (userId) {
+      const { error: assignmentError } = await sb.from("task_assignees").insert({ task_id: created.id, user_id: userId });
+      if (assignmentError) setError("Task created, but assignment failed: " + assignmentError.message);
+    }
+    load();
+  }
+
   async function addTask(bucket: Bucket, title: string) {
     const position =
       Math.max(
@@ -589,48 +605,46 @@ function Board() {
       )}
       {mode === "calendar" && calendarView()}
       {mode === "board" && groupBy === "assignee" && (
-        <div className="space-y-3">
-          <p className="text-xs text-muted">Grouped by assignee · tasks remain in their original buckets</p>
-          {assigneeGroups.length > 0 && (
-            <nav aria-label="Jump to assignee" className="flex flex-wrap gap-1.5">
-              {assigneeGroups.map((group, index) => (
-                <a key={group.id ?? "__unassigned__"} href={"#assignee-group-" + index}
-                  className="rounded-full border border-line bg-surface px-3 py-1 text-xs hover:border-accent">
-                  {assigneeLabel(group.id)}
-                </a>
-              ))}
-            </nav>
-          )}
+        <div className="flex flex-1 items-start gap-3 overflow-x-auto pb-4 [scrollbar-width:thin]">
           {assigneeGroups.map((group, index) => {
+            const cc = COLUMN_COLORS[index % COLUMN_COLORS.length];
             const name = assigneeLabel(group.id);
+            const key = "assignee:" + (group.id ?? "unassigned");
             const ordered = [...group.tasks].sort((a, b) => (a.due_date ?? "9999-12-31").localeCompare(b.due_date ?? "9999-12-31") || a.position - b.position);
             const openItems = ordered.filter((t) => !t.done);
             const doneItems = ordered.filter((t) => t.done);
-            const renderItem = (task: Task) => {
-              const bucket = buckets.find((b) => b.id === task.bucket_id);
-              return (
-                <div key={task.id} className="space-y-1">
-                  <p className="px-1 text-xs text-muted">{bucket?.name || "No bucket"}</p>
-                  <TaskCard task={task} onOpen={() => setOpen(task.id)} onToggle={() => toggle(task)} />
-                </div>
-              );
-            };
+            const canAssign = group.id === null || assignable.some((p) => p.id === group.id);
+            const renderItem = (task: Task) => (
+              <div key={task.id} className="space-y-1">
+                <p className="px-1 text-xs text-muted">{buckets.find((b) => b.id === task.bucket_id)?.name || "No bucket"}</p>
+                <TaskCard task={task} color={cc} onOpen={() => setOpen(task.id)} onToggle={() => toggle(task)} />
+              </div>
+            );
             return (
-              <details id={"assignee-group-" + index} key={group.id ?? "__unassigned__"} open className="scroll-mt-4 rounded-xl border border-line">
-                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">
-                  {name} <span className="text-xs font-normal text-muted">· {openItems.length} open</span>
-                </summary>
-                <div className="grid gap-2 p-2 sm:grid-cols-2 xl:grid-cols-3">{openItems.map(renderItem)}</div>
-                {doneItems.length > 0 && (
-                  <details className="px-2 pb-2">
-                    <summary className="cursor-pointer text-xs text-muted">Completed ({doneItems.length})</summary>
-                    <div className="grid gap-2 pt-2 sm:grid-cols-2 xl:grid-cols-3">{doneItems.map(renderItem)}</div>
-                  </details>
-                )}
-              </details>
+              <section key={key} className="flex max-h-[calc(100dvh-9rem)] w-72 shrink-0 flex-col overflow-hidden rounded-xl"
+                style={{ backgroundColor: `color-mix(in srgb, ${cc} 7%, transparent)`, borderTop: `4px solid ${cc}` }}>
+                <div className="flex items-center gap-2 px-3 pb-2 pt-2.5"
+                  style={{ backgroundColor: `color-mix(in srgb, ${cc} 16%, transparent)` }}>
+                  <h3 className="min-w-0 flex-1 truncate text-sm font-bold" title={name} style={{ color: cc }}>{name}</h3>
+                  <span className="rounded-full px-2 text-xs font-semibold text-white" style={{ backgroundColor: cc }}>{openItems.length}</span>
+                </div>
+                {canAssign && <AddTask onAdd={(title) => addForAssignee(group.id, title)} />}
+                <div className="min-h-10 flex-1 space-y-2 overflow-y-auto px-2 pb-2">
+                  {openItems.map(renderItem)}
+                  {doneItems.length > 0 && (
+                    <>
+                      <button type="button" onClick={() => setShowDone((s) => ({ ...s, [key]: !s[key] }))}
+                        className="w-full rounded-lg px-2 py-1 text-left text-xs text-muted hover:bg-surface hover:text-fg">
+                        {showDone[key] ? "▾" : "▸"} Completed tasks ({doneItems.length})
+                      </button>
+                      {showDone[key] && doneItems.map(renderItem)}
+                    </>
+                  )}
+                </div>
+              </section>
             );
           })}
-          {!tasks.some((t) => passes(t) && (!views.has("high") || !t.done)) && <p className="text-sm text-muted">No matching tasks.</p>}
+          {assigneeGroups.length === 0 && <p className="text-sm text-muted">No matching tasks.</p>}
         </div>
       )}
       {mode === "board" && groupBy === "bucket" && views.has("high") && (
