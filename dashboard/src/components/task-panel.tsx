@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { applyTask, openAttachment, taskDetail } from "@/app/sstasks/actions";
 import type { SsTaskDetail, SsTaskOp } from "@/lib/sstasks";
@@ -75,11 +75,30 @@ export function TaskPanel({
     reload();
   }, [reload]);
 
+  // (SS, 01/01/2027) The phone's back button closes the task and returns to the task list, instead of
+  // leaving the app: the open task gets its own history entry, and closing it in any way goes back over it.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    if (!(history.state as { taskPanel?: boolean } | null)?.taskPanel) history.pushState({ ...(history.state ?? {}), taskPanel: true }, "");
+    const onPop = () => onCloseRef.current();
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      // closed some other way (deleted, or another screen took over): drop the task's history entry too
+      if ((history.state as { taskPanel?: boolean } | null)?.taskPanel) history.back();
+    };
+  }, []);
+  const close = useCallback(() => {
+    if ((history.state as { taskPanel?: boolean } | null)?.taskPanel) history.back(); // popstate then closes it
+    else onCloseRef.current();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [close]);
 
   async function apply(op: SsTaskOp, optimistic?: (x: SsTaskDetail) => SsTaskDetail) {
     if (d && optimistic) setD(optimistic(d));
@@ -97,7 +116,7 @@ export function TaskPanel({
   // Rendered at the end of <body>, so no card, board or full-screen wrapper can clip or cover it.
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex justify-end bg-black/30" onClick={onClose}>
+    <div className="fixed inset-0 z-[80] flex justify-end bg-black/30" onClick={close}>
       <aside
         onClick={(e) => e.stopPropagation()}
         role="dialog"
@@ -105,15 +124,17 @@ export function TaskPanel({
         className="flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-surface p-4 shadow-2xl"
       >
         {!d ? (
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">{error ?? "Loading task…"}</p>
-            <button type="button" onClick={onClose} aria-label="Close" className="px-2 text-muted hover:text-fg">
+          <div className="flex items-center gap-2">
+            <BackButton onClick={close} />
+            <p className="flex-1 text-sm text-muted">{error ?? "Loading task…"}</p>
+            <button type="button" onClick={close} aria-label="Close" className="px-2 text-muted hover:text-fg">
               ✕
             </button>
           </div>
         ) : (
           <>
             <div className="flex items-center gap-3 border-b border-line pb-3">
+              <BackButton onClick={close} />
               <label className="flex flex-1 cursor-pointer items-center gap-2 text-sm">
                 <input type="checkbox" checked={d.done} onChange={() => apply({ op: "set", done: !d.done }, (x) => ({ ...x, done: !x.done }))} className="size-4 accent-[var(--accent)]" />
                 Mark complete
@@ -123,7 +144,7 @@ export function TaskPanel({
                   Delete
                 </button>
               )}
-              <button type="button" onClick={onClose} aria-label="Close" className="px-1 text-lg leading-none text-muted hover:text-fg">
+              <button type="button" onClick={close} aria-label="Close" className="px-1 text-lg leading-none text-muted hover:text-fg">
                 ✕
               </button>
             </div>
@@ -494,5 +515,19 @@ export function TaskPanel({
       </aside>
     </div>,
     document.body,
+  );
+}
+
+/** "← Back" at the top of the task: back to the task list. */
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Back to tasks"
+      className="flex shrink-0 items-center gap-1 rounded-full border border-line px-2.5 py-1 text-sm font-medium hover:bg-surface-2"
+    >
+      <span aria-hidden>←</span> Back
+    </button>
   );
 }
