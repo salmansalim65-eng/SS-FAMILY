@@ -120,6 +120,28 @@ export function TaskDrawer({
     onChanged();
   }
 
+  // Claude (AI): not a person; "assigned to Claude" is the task in the project's "Claude (AI)" bucket (made first
+  // in the project when missing). Claude picks its tasks up every morning.
+  const claudeBucket = buckets.find((b) => b.name === "Claude (AI)");
+  const onClaude = Boolean(task && claudeBucket && task.bucket_id === claudeBucket.id);
+  async function toggleClaude() {
+    if (!task) return;
+    const sb = supabase();
+    let bucket: string | null;
+    if (onClaude) {
+      bucket = buckets.find((b) => b.name !== "Claude (AI)" && b.name !== "Sara (AI)")?.id ?? null;
+      if (!bucket) return setError("This project has no other bucket to move the task to.");
+    } else {
+      const { data, error } = await sb.rpc("claude_bucket", { p_project: task.project_id });
+      if (error) return setError(error.message);
+      bucket = String(data);
+    }
+    const { error } = await sb.from("tasks").update({ bucket_id: bucket }).eq("id", task.id);
+    if (error) return setError(error.message);
+    setTask({ ...task, bucket_id: bucket });
+    onChanged();
+  }
+
   async function addCheck() {
     if (!task || !newCheck.trim()) return;
     const { error } = await supabase()
@@ -280,6 +302,17 @@ export function TaskDrawer({
             <div className="space-y-1.5">
               <p className="text-xs text-muted">Assigned to</p>
               <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleClaude}
+                  title="Claude picks its tasks up every morning"
+                  className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
+                    onClaude ? "border-accent bg-accent/10 font-medium text-accent" : "border-line hover:bg-surface-2"
+                  }`}
+                >
+                  Claude (AI)
+                  {onClaude && " ✓"}
+                </button>
                 {assignable.map((p) => {
                   const on = task.task_assignees?.some((a) => a.user_id === p.id);
                   return (
